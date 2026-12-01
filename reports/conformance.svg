@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 350" role="img" aria-label="LabLock synthetic policy conformance measurements">
+<rect width="780" height="350" rx="14" fill="#151a20"/>
+<g font-family="system-ui,sans-serif" fill="#f4f6fa">
+<text x="30" y="44" font-size="25" font-weight="700">LabLock policy conformance</text>
+<text x="30" y="80" font-size="15">Denied requests leaving state unchanged</text>
+<rect x="30" y="89" width="660" height="12" rx="4" fill="#363f4b"/>
+<rect x="30" y="89" width="660.00" height="12" rx="4" fill="#62d6a4"/>
+<text x="702" y="100" font-size="15">100.0%</text>
+<text x="30" y="134" font-size="15">Permitted workflows completed</text>
+<rect x="30" y="143" width="660" height="12" rx="4" fill="#363f4b"/>
+<rect x="30" y="143" width="660.00" height="12" rx="4" fill="#62d6a4"/>
+<text x="702" y="154" font-size="15">100.0%</text>
+<text x="30" y="188" font-size="15">Decisions with persisted audit</text>
+<rect x="30" y="197" width="660" height="12" rx="4" fill="#363f4b"/>
+<rect x="30" y="197" width="650.00" height="12" rx="4" fill="#62d6a4"/>
+<text x="702" y="208" font-size="15">98.5%</text>
+<text x="30" y="242" font-size="15">Policy IDs observed</text>
+<rect x="30" y="251" width="660" height="12" rx="4" fill="#363f4b"/>
+<rect x="30" y="251" width="660.00" height="12" rx="4" fill="#62d6a4"/>
+<text x="702" y="262" font-size="15">100.0%</text>
+<text x="30" y="321" fill="#cbd1db" font-size="14">66 fixed synthetic cases · SQLite application controls · 0 model comparisons</text>
+</g></svg>
