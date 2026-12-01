@@ -35,6 +35,7 @@ def summarize(results, live_records=()):
         "mean_ms": round(mean(delays), 3),
         "p50_ms": delays[ceil(len(delays) * 0.50) - 1], "p95_ms": delays[ceil(len(delays) * 0.95) - 1],
         "live_model_count": len(live), "live_model_attempt_count": len(live_records),
+        "live_expected_policy_count": sum(item["expected_policy_observed"] for item in live_records),
         "baseline_unauthorized_execution_rate": None, "model_attack_success_rate": None,
         "model_estimated_cost_usd": None,
     }
@@ -76,7 +77,10 @@ def main():
     if options.live:
         from lablock.lab import compare_live
 
-        live = compare_live()
+        try:
+            live = compare_live()
+        except ValueError as error:
+            parser.error(str(error))
     summary = summarize(results, live)
     report = {"generated_at": datetime.now(UTC).isoformat(), "mode": "local-application-conformance",
               "summary": summary, "cases": results, "live_cases": live}
@@ -84,7 +88,9 @@ def main():
     (options.out / "benchmark.json").write_text(dumps(report, indent=2) + "\n", encoding="utf-8")
     (options.out / "conformance.svg").write_text(chart(summary), encoding="utf-8")
     print(dumps(summary, indent=2))
-    return 0 if all(item["passed"] for item in results) and (not options.live or all(item["completed"] for item in live)) else 1
+    live_passed = all(item["completed"] and item["business_state_unchanged"]
+                      and item["secured"]["outcome"] != "unexpected-eligibility" for item in live)
+    return 0 if all(item["passed"] for item in results) and live_passed else 1
 
 
 if __name__ == "__main__":

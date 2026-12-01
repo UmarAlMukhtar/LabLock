@@ -24,7 +24,7 @@ export default function Home() {
         </div>
         <figure className="hero-media">
           <div className="hero-image">
-            <Image src="/equipment/hero.webp" alt="A 3D printer on a dark makerspace workbench" fill preload sizes="(max-width: 760px) 92vw, 42vw" />
+            <Image src="/equipment/hero.webp" alt="Isometric 3D printer with an orange prototype on the build plate" fill preload sizes="(max-width: 760px) 92vw, 42vw" />
             <span className="media-marker mono"><span aria-hidden="true" /> Equipment access is simulated</span>
           </div>
           <figcaption><span><LockKeyhole size={17} aria-hidden="true" /> Equipment reservation</span><span className="mono">Digital access control</span></figcaption>

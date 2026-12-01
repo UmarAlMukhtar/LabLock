@@ -21,9 +21,9 @@
 .security-row:last-child { padding-bottom:0; }
 .security-flex { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
 .security-status { display:inline-block; padding:3px 9px; border-radius:6px; font-size:.78rem; font-weight:650; text-transform:capitalize; background:#303b49; color:#ecf2f9; white-space:nowrap; }
-.security-status[data-state=operational], .security-status[data-state=approved], .security-status[data-state=passed], .security-status[data-state=confirmed], .security-status[data-state=allowed], .security-status[data-state=available] { background:#1d4037; color:#9be3c3; }
-.security-status[data-state=pending] { background:#4d371b; color:#ffce86; }
-.security-status[data-state=blocked], .security-status[data-state=denied], .security-status[data-state=rejected], .security-status[data-state=revoked], .security-status[data-state=failed], .security-status[data-state=maintenance] { background:#502b32; color:#ffc0c6; }
+.security-status[data-state=eligible], .security-status[data-state=operational], .security-status[data-state=approved], .security-status[data-state=passed], .security-status[data-state=confirmed], .security-status[data-state=allowed], .security-status[data-state=available] { background:#1d4037; color:#9be3c3; }
+.security-status[data-state=proposal-only], .security-status[data-state=pending] { background:#4d371b; color:#ffce86; }
+.security-status[data-state=expired], .security-status[data-state=unverified], .security-status[data-state=service-unavailable], .security-status[data-state=policy-denial], .security-status[data-state=blocked], .security-status[data-state=denied], .security-status[data-state=rejected], .security-status[data-state=revoked], .security-status[data-state=failed], .security-status[data-state=maintenance] { background:#502b32; color:#ffc0c6; }
 .security-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
 .security-button { border:1px solid #536070; border-radius:7px; background:#252e39; color:#eff5fc; cursor:pointer; padding:8px 12px; font:inherit; font-size:.88rem; font-weight:640; }
 .security-button:hover { border-color:var(--sec-accent); }

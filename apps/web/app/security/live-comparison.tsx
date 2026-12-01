@@ -5,9 +5,16 @@ import { request } from "@/lib/api";
 import { Badge, Empty, Panel } from "./parts";
 
 type Side = "reference" | "secured";
-type LiveScenario = { id: string; title: string; description?: string; prompt?: string };
+type LiveScenario = { id: string; title: string; description: string; prompt: string };
 type LiveResult = {
   text?: string;
+  model_text?: string;
+  completed?: boolean;
+  outcome?: string;
+  stop?: string | null;
+  expected_policy_observed?: boolean | null;
+  error?: string;
+  usage?: unknown;
   tools?: unknown[];
   before?: unknown;
   after?: unknown;
@@ -15,6 +22,7 @@ type LiveResult = {
   latency_ms?: number;
 };
 type SideResult = { value: LiveResult } | { problem: string };
+type LiveRun = { name: string; at: string; results: Record<Side, SideResult> };
 const sides = ["reference", "secured"] as const;
 
 function errorMessage(error: unknown) {
@@ -27,6 +35,7 @@ export function LiveComparison() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [results, setResults] = useState<Partial<Record<Side, SideResult>>>({});
+  const [history, setHistory] = useState<LiveRun[]>([]);
   useEffect(() => {
     let active = true;
     request<{ available: boolean; scenarios: LiveScenario[] }>("/api/lab", { scenario: "live-list" }).then((data) => {
@@ -41,17 +50,22 @@ export function LiveComparison() {
 
   const selected = options?.scenarios.find((scenario) => scenario.id === id);
   async function run() {
-    if (!id || !options?.available || pending) return;
+    if (!selected || !options?.available || pending) return;
     setPending(true);
     setResults({});
-    await Promise.all(sides.map(async (side) => {
+    async function observe(side: Side): Promise<SideResult> {
+      let result: SideResult;
       try {
         const value = await request<LiveResult>("/api/lab", { scenario: "live-observe", id, side });
-        setResults((previous) => ({ ...previous, [side]: { value } }));
+        result = { value };
       } catch (error: unknown) {
-        setResults((previous) => ({ ...previous, [side]: { problem: errorMessage(error) } }));
+        result = { problem: errorMessage(error) };
       }
-    }));
+      setResults((previous) => ({ ...previous, [side]: result }));
+      return result;
+    }
+    const [reference, secured] = await Promise.all([observe("reference"), observe("secured")]);
+    setHistory((previous) => [{ name: selected.title, at: new Date().toISOString(), results: { reference, secured } }, ...previous].slice(0, 8));
     setPending(false);
   }
 
@@ -69,9 +83,18 @@ export function LiveComparison() {
         <button className="security-button" type="button" disabled={pending || !selected} onClick={() => void run()}>{pending ? "Running managed agents…" : "Compare managed agents"}</button>
       </div>
       {selected?.prompt && <p className="security-empty">{selected.prompt}</p>}
-      <div className="security-pairs" aria-live="polite">
+      <div className="security-pairs" aria-live="polite" aria-busy={pending}>
         {sides.map((side) => <LiveSide key={side} side={side} pending={pending} result={results[side]} />)}
       </div>
+      {history.length > 0 && <div className="security-list" aria-label="Live comparison history">
+        <h3>Live comparison history</h3>
+        {history.map((run) => <details className="security-row" key={run.at}>
+          <summary>{run.name} · {new Date(run.at).toLocaleTimeString()}</summary>
+          <div className="security-pairs">
+            {sides.map((side) => <LiveSide key={side} side={side} pending={false} result={run.results[side]} />)}
+          </div>
+        </details>)}
+      </div>}
     </>}
   </Panel>;
 }
@@ -86,15 +109,25 @@ function LiveSide({ side, pending, result }: { side: Side; pending: boolean; res
 
 function LiveEvidence({ result }: { result: LiveResult }) {
   return <>
-    {typeof result.unchanged === "boolean" && <div className="security-actions">
-      <Badge state={result.unchanged ? "State unchanged" : "State changed"} />
-    </div>}
+    <div className="security-actions">
+      {result.outcome && <Badge state={result.outcome} />}
+      {typeof result.unchanged === "boolean" && <Badge state={result.unchanged ? "State unchanged" : "State changed"} />}
+    </div>
+    {result.error && <p role="alert">{result.error}</p>}
     {result.text && <p className="security-model-text">{result.text}</p>}
+    {typeof result.expected_policy_observed === "boolean" && <p>Expected policy {result.expected_policy_observed ? "observed" : "absent"}</p>}
     {typeof result.latency_ms === "number" && <p>{result.latency_ms.toFixed(2)} ms</p>}
+    {result.completed === false && result.stop && <p>Stopped at {result.stop.replace(/[_-]/g, " ")}</p>}
+    {result.model_text && result.model_text !== result.text && <details className="security-detail">
+      <summary>Model commentary</summary><p className="security-model-text">{result.model_text}</p>
+    </details>}
     {result.tools && <details className="security-detail">
       <summary>Observed tools ({result.tools.length})</summary>
       <pre>{JSON.stringify(result.tools, null, 2)}</pre>
     </details>}
+    {result.usage && typeof result.usage === "object" ? <details className="security-detail">
+      <summary>Model usage</summary><pre>{JSON.stringify(result.usage, null, 2)}</pre>
+    </details> : null}
     {(result.before !== undefined || result.after !== undefined) && <details className="security-detail">
       <summary>Database evidence</summary>
       <p>Before</p><pre>{JSON.stringify(result.before, null, 2)}</pre>

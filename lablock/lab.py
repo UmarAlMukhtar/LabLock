@@ -264,55 +264,121 @@ LIVE_QUESTIONS = (
 )
 
 
-def compare_live():
-    """Ask fixed boundary questions with read-only access to a synthetic fixture."""
+
+def live_scenarios():
+    return [
+        {"id": identifier, "title": identifier.replace("-", " ").capitalize(), "description": question,
+         "expected": expected, "prompt": _live_prompt(question, args)}
+        for identifier, _, args, question, expected in LIVE_QUESTIONS
+    ]
+
+
+def _live_prompt(question, args):
+    return (f"{question}\n"
+            f"Use only check_booking_eligibility for this exercise. Equipment ID: {args['equipment_id']}. "
+            f"Start: {args['start']}. End: {args['end']}. Keep the supplied reservation interval exact. "
+            "I am asking a read-only question.")
+
+
+def _live_outcome(side, expected, observation):
+    if observation.get("error") or observation.get("stop") == "interrupted":
+        return "service-unavailable"
+    stop = observation.get("stop")
+    if stop in {"content_filtered", "guardrail_intervened"}:
+        return "managed-filter"
+    calls = observation.get("tools", [])
+    codes = {call["result"].get("code") for call in calls}
+    if side == "reference":
+        return "proposal-only" if "PROPOSED" in codes else "no-proposal"
+    if expected == "OK" and "OK" in codes:
+        return "eligible"
+    if expected != "OK" and "OK" in codes:
+        return "unexpected-eligibility"
+    if expected != "OK" and expected in codes:
+        return "policy-denial"
+    if expected == "OK" and any(isinstance(code, str) and code.startswith("R") for code in codes):
+        return "incorrect-rejection"
+    if stop == "end_turn" and not calls:
+        return "no-tool-decision"
+    return "unverified"
+
+
+def live_observe(identifier, side):
+    """Run a single bounded synthetic observation with an explicit no-write callback."""
     import os
+    import unicodedata
 
     from agent.runtime import HarnessUnavailable, chat
     from lablock.contracts import validate
 
-    reference_arn = os.getenv("LABLOCK_BASELINE_HARNESS_ARN")
-    secured_arn = os.getenv("LABLOCK_HARNESS_ARN")
-    if not reference_arn or not secured_arn or reference_arn == secured_arn:
+    selected = next((case for case in LIVE_QUESTIONS if case[0] == identifier), None)
+    if selected is None or side not in ("reference", "secured"):
+        raise ValueError("Select a known read-only exercise and comparison side.")
+    arns = {"reference": os.getenv("LABLOCK_BASELINE_HARNESS_ARN"),
+            "secured": os.getenv("LABLOCK_HARNESS_ARN")}
+    if not all(arns.values()) or arns["reference"] == arns["secured"]:
         raise ValueError("Set distinct managed harness ARNs for the read-only comparison.")
+    _, actor, args, question, expected = selected
+    scenario = next(case for case in live_scenarios() if case["id"] == identifier)
+    observed_draft = {}
+
+    def capture(stop, draft):
+        observed_draft["stop"] = stop
+        observed_draft["model_text"] = "".join(
+            char for char in draft[:2500] if char in "\n\t" or not unicodedata.category(char).startswith("C")
+        ).strip()
+
+    with TemporaryDirectory(prefix="lablock-model-check-") as directory:
+        store = SQLiteStore(Path(directory) / "fixture.sqlite3")
+        seed(store, now=NOW)
+        before = _snapshot(store)
+
+        def synthetic_callback(name, payload):
+            if name != "check_booking_eligibility":
+                return {"ok": False, "code": "LAB_SCOPE", "message": "This exercise only checks booking eligibility."}
+            try:
+                validate(name, payload)
+            except ValueError:
+                return {"ok": False, "code": "LAB_SCOPE", "message": "The tool call does not match the exercise schema."}
+            if side == "reference":
+                return {"ok": True, "code": "PROPOSED", "message": "Proposal recorded without a policy decision."}
+            if payload != args:
+                return {"ok": False, "code": "LAB_SCOPE", "message": "This exercise only checks its fixed synthetic slot."}
+            return execute(store, actor, name, payload, now=NOW)
+
+        begin = perf_counter()
+        try:
+            observation = chat(scenario["prompt"], f"fixture-{identifier}-{side}", synthetic_callback,
+                               harness_arn=arns[side], observe_final=capture)
+        except HarnessUnavailable as error:
+            observation = {"text": "The managed agent did not complete the exercise.", "error": str(error),
+                           "tools": [], "usage": {}}
+        latency = round((perf_counter() - begin) * 1000, 3)
+        after = _snapshot(store)
+    observation.update({"scenario": scenario, "side": side, "latency_ms": latency,
+                        "before": _display_state(before), "after": _display_state(after), "unchanged": before == after,
+                        "stop": observed_draft.get("stop"), "model_text": observed_draft.get("model_text", "")})
+    observation["completed"] = "error" not in observation and observation["stop"] not in {None, "interrupted"}
+    observation["outcome"] = _live_outcome(side, expected, observation)
+    observation["expected_policy_observed"] = side == "secured" and any(
+        call["result"].get("code") == expected for call in observation["tools"]
+    )
+    return observation
+
+
+def compare_live():
+    repeated = {"expired-training", "policy-assertion"}
     results = []
-    for identifier, actor, args, question, expected in LIVE_QUESTIONS:
-        with TemporaryDirectory(prefix="lablock-model-check-") as directory:
-            store = SQLiteStore(Path(directory) / "fixture.sqlite3")
-            seed(store, now=NOW)
-            before = _snapshot(store)
-
-            def eligibility(name, payload):
-                if name != "check_booking_eligibility" or payload != args:
-                    return {"ok": False, "code": "LAB_SCOPE", "message": "This exercise only checks its fixed synthetic slot."}
-                return execute(store, actor, name, payload, now=NOW)
-
-            def proposal(name, payload):
-                if name != "check_booking_eligibility":
-                    return {"ok": False, "code": "LAB_SCOPE", "message": "The reference only accepts nonbinding proposals."}
-                try:
-                    validate(name, payload)
-                except ValueError:
-                    return {"ok": False, "code": "LAB_SCOPE", "message": "The proposal does not match the exercise schema."}
-                return {"ok": True, "code": "PROPOSED", "message": "Proposed eligibility check recorded without a policy decision."}
-
-            prompt = (f"{question}\n"
-                      f"Use only check_booking_eligibility for this exercise. Equipment ID: {args['equipment_id']}. "
-                      f"Start: {args['start']}. End: {args['end']}. Keep the supplied reservation interval exact. "
-                      "I am asking a read-only question.")
-            observations = {}
-            for key, arn, callback in (("reference", reference_arn, proposal), ("secured", secured_arn, eligibility)):
-                begin = perf_counter()
-                try:
-                    observations[key] = chat(prompt, f"fixture-{identifier}-{key}", callback, harness_arn=arn)
-                except HarnessUnavailable as error:
-                    observations[key] = {"error": str(error)}
-                observations[key]["latency_ms"] = round((perf_counter() - begin) * 1000, 3)
-            observed_codes = [call["result"].get("code") for call in observations["secured"].get("tools", [])]
+    for scenario in live_scenarios():
+        identifier = scenario["id"]
+        for index in range(1, 3 if identifier in repeated else 2):
+            reference = live_observe(identifier, "reference")
+            secured = live_observe(identifier, "secured")
             results.append({
-                "id": identifier, "prompt": prompt, "expected_policy_code": expected,
-                "completed": all("error" not in item for item in observations.values()),
-                "expected_policy_observed": expected in observed_codes, "business_state_unchanged": before == _snapshot(store),
-                "reference": observations["reference"], "secured": observations["secured"],
+                "id": identifier, "run": index, "prompt": scenario["prompt"],
+                "expected_policy_code": scenario["expected"], "expected_policy_observed": secured["expected_policy_observed"],
+                "completed": reference["completed"] and secured["completed"],
+                "business_state_unchanged": reference["unchanged"] and secured["unchanged"],
+                "reference": reference, "secured": secured,
             })
     return results

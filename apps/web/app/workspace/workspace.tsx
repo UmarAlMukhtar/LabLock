@@ -9,7 +9,7 @@ import { useSession } from '@/components/Session';
 import { request, type Receipt } from '@/lib/api';
 
 type Equipment = { id: string; name: string; category: string; description: string; training: string; max_minutes: number; opens: number; closes: number; restricted: boolean; status: string; safety: string };
-type Reservation = { id: string; equipment_id: string; start: string; end: string; status: string };
+type Reservation = { id: string; equipment_id: string; start: string; end: string; status: string; expires_at?: string };
 type Certification = { id: string; training: string; expires_at: string; status: string };
 type Directory = { equipment: Equipment[]; bookings: Reservation[]; approvals: Reservation[]; certifications: Certification[]; checkedAt: number };
 type ChatReply = { text: string; clarification?: 'equipment' | 'date' | 'time' | 'booking' | 'task'; tools: { name: string; result: Receipt }[] };
@@ -192,7 +192,9 @@ function Workshop({ name, agentAvailable }: { name: string; agentAvailable: bool
     } catch (cause) { setError(writeError(cause)); }
     finally { setBusy(false); }
   }, []);
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    void Promise.resolve().then(refresh);
+  }, [refresh]);
   async function cancel(id: string) {
     setError('');
     try { const result = await tools('cancel_my_booking', { booking_id: id }); setReceipt(result); if (result.ok) await refresh(); }
@@ -200,7 +202,11 @@ function Workshop({ name, agentAvailable }: { name: string; agentAvailable: bool
   }
   const available = directory.equipment.filter(item => item.status === 'available').length;
   const upcoming = directory.bookings.filter(item => item.status === 'confirmed' && new Date(item.start).getTime() > directory.checkedAt);
-  const pending = directory.approvals.filter(item => item.status === 'pending').length;
+  const approvals = directory.approvals.map(item =>
+    item.expires_at && ['approved', 'pending'].includes(item.status) && new Date(item.expires_at).getTime() <= directory.checkedAt
+      ? { ...item, status: 'expired' } : item
+  );
+  const pending = approvals.filter(item => item.status === 'pending').length;
   const list = directory.equipment.filter(item => `${item.name} ${item.category} ${item.training}`.toLowerCase().includes(filter.trim().toLowerCase()));
   return <main className="page-wrap ws-main">
     <header className="ws-title"><div><h1>Workshop access</h1><p>Equipment reservations and training for {name}.</p></div><Link href="/workspace?view=equipment" className="button button-primary">Find equipment <ArrowRight size={17} /></Link></header>
@@ -209,8 +215,8 @@ function Workshop({ name, agentAvailable }: { name: string; agentAvailable: bool
     {busy && <p role="status" className="muted">Loading workshop records…</p>}
     {view === 'overview' && <><div className="ws-stats">{[{ title: 'Available equipment', count: available, icon: Wrench }, { title: 'Upcoming bookings', count: upcoming.length, icon: CalendarClock }, { title: 'Pending approvals', count: pending, icon: ShieldCheck }].map(({ title, count, icon: Icon }) => <div className="panel ws-stat" key={title}><Icon size={22} /><span>{busy ? '—' : count}</span><p>{title}</p></div>)}</div><Reservations title="Upcoming bookings" rows={upcoming} equipment={directory.equipment} checkedAt={directory.checkedAt} cancel={cancel} /><section className="ws-catalog"><div className="ws-section-heading"><div><h2>Equipment explorer</h2><p>Browse tools, lab hours and training requirements.</p></div><Link href="/workspace?view=equipment" className="button button-muted">View catalog <ArrowRight size={17} /></Link></div><div className="ws-grid">{directory.equipment.slice(0, 3).map(item => <EquipmentCard key={item.id} item={item} choose={setSelection} />)}</div></section></>}
     {view === 'equipment' && <section className="ws-catalog"><div className="ws-section-heading"><div><h2>Equipment explorer</h2><p>Physical equipment access is simulated.</p></div><label>Find equipment<input value={filter} onChange={event => setFilter(event.target.value)} type="search" placeholder="Search tools or training" /></label></div>{!busy && list.length === 0 && <p className="muted">No equipment matches your search.</p>}<div className="ws-grid">{list.map(item => <EquipmentCard key={item.id} item={item} choose={setSelection} />)}</div></section>}
-    {selection && (view === 'equipment' || view === 'overview') && <BookingForm key={selection.id} item={selection} approvals={directory.approvals} completed={refresh} close={() => setSelection(undefined)} />}
-    {view === 'bookings' && <><Reservations title="My bookings" rows={directory.bookings} equipment={directory.equipment} checkedAt={directory.checkedAt} cancel={cancel} /><Reservations title="Supervisor approvals" rows={directory.approvals} equipment={directory.equipment} checkedAt={directory.checkedAt} /></>}
+    {selection && (view === 'equipment' || view === 'overview') && <BookingForm key={selection.id} item={selection} approvals={approvals} completed={refresh} close={() => setSelection(undefined)} />}
+    {view === 'bookings' && <><Reservations title="My bookings" rows={directory.bookings} equipment={directory.equipment} checkedAt={directory.checkedAt} cancel={cancel} /><Reservations title="Supervisor approvals" rows={approvals} equipment={directory.equipment} checkedAt={directory.checkedAt} /></>}
     {receipt && (view === 'overview' || view === 'bookings') && <PolicyTrace receipt={receipt} />}
     {view === 'credentials' && <section className="panel ws-list"><h2>Training certifications</h2>{directory.certifications.length ? <ul>{directory.certifications.map(cert => <li key={cert.id}><span className="ws-list-icon"><Fingerprint size={19} /></span><div><strong>{cert.training}</strong><small>Expires {showDate(cert.expires_at)} UTC</small></div><Status value={cert.status === 'valid' && new Date(cert.expires_at).getTime() <= directory.checkedAt ? 'expired' : cert.status} /></li>)}</ul> : <p className="muted">No certifications on file.</p>}</section>}
     {view === 'agent' && <Agent active={agentAvailable} equipment={directory.equipment} onAction={refresh} />}

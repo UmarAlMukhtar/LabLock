@@ -57,7 +57,7 @@ export function Panel({ title, description, children }: { title: string; descrip
 }
 
 export function Badge({ state }: { state: string }) {
-  return <span className="security-status" data-state={state.toLowerCase()}>{state.replaceAll("_", " ")}</span>;
+  return <span className="security-status" data-state={state.toLowerCase()}>{state.replace(/[_-]/g, " ")}</span>;
 }
 
 export function Empty({ children }: { children: ReactNode }) {

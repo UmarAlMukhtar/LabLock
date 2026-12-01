@@ -18,13 +18,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const latest = useRef(0);
-  const refresh = useCallback(async () => {
+  const load = useCallback(async () => {
     const attempt = ++latest.current;
-    setLoading(true);
-    setError(null);
     try {
       const next = await getSession();
-      if (attempt === latest.current) setSession(next);
+      if (attempt === latest.current) {
+        setSession(next);
+        setError(null);
+      }
       return next;
     } catch {
       if (attempt === latest.current) {
@@ -36,7 +37,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (attempt === latest.current) setLoading(false);
     }
   }, []);
-  useEffect(() => { void refresh(); }, [refresh]);
+  const refresh = useCallback(() => {
+    setLoading(true);
+    setError(null);
+    return load();
+  }, [load]);
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return load();
+    });
+    return () => { active = false; };
+  }, [load]);
 
   return (
     <SessionContext.Provider value={{ session, user: session?.user ?? null, mode: session?.mode, loading, error, refresh }}>

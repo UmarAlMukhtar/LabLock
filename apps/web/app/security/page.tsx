@@ -113,30 +113,40 @@ function Supervisor({ section }: { section: string }) {
   const queue = section === "Approval queue";
   const training = section === "Training records";
   const operation = queue ? "supervisor_queue" : training ? "supervised_training" : "supervised_bookings";
-  const load = useCallback(() => human<RecordRow[]>(operation), [operation]);
+  const load = useCallback(async () => {
+    const rows = await human<RecordRow[]>(operation);
+    return { rows: rows ?? [], fetchedAt: Date.now() };
+  }, [operation]);
   const state = useData(load);
   const action = useMutation(state.reload);
+  const data = state.data;
+  const fetchedAt = data?.fetchedAt ?? 0;
   return <Panel title={section} description={queue ? "Each approval applies to the student, machine and time shown here." : undefined}>
     <ReadState {...state} />
     {action.feedback}
-    {state.data?.length === 0 && <Empty>No records in your equipment scope.</Empty>}
+    {data?.rows.length === 0 && <Empty>No records in your equipment scope.</Empty>}
     <div className="security-list">
-      {state.data?.map((row) => <article className="security-row" key={row.id}>
-        <div className="security-flex">
-          <h3>{(training ? row.training : row.equipment_id) || row.id}</h3>
-          {row.status && <Badge state={row.status} />}
-        </div>
-        <p>{row.student_name || row.user_id || row.name}</p>
-        <p>{training ? `Expires ${when(row.expires_at)}` : windowText(row)}</p>
-        {queue && row.expires_at && <p>Approval valid until {when(row.expires_at)}</p>}
-        {queue && (row.status === "pending" || row.status === "approved") && <div className="security-actions">
-          {(row.status === "pending" ? ["approve", "reject"] : ["revoke"]).map((operation) =>
-            <button type="button" key={operation} className="security-button" data-primary={operation === "approve"} disabled={action.pending}
-              onClick={() => void action.run(operation, { approval_id: row.id })}>
-              {operation[0].toUpperCase() + operation.slice(1)} request
-            </button>)}
-        </div>}
-      </article>)}
+      {data?.rows.map((row) => {
+        const expired = queue && row.status === "approved" && row.expires_at
+          && Date.parse(row.expires_at) <= fetchedAt;
+        const status = expired ? "expired" : row.status;
+        return <article className="security-row" key={row.id}>
+          <div className="security-flex">
+            <h3>{(training ? row.training : row.equipment_id) || row.id}</h3>
+            {status && <Badge state={status} />}
+          </div>
+          <p>{row.student_name || row.user_id || row.name}</p>
+          <p>{training ? `Expires ${when(row.expires_at)}` : windowText(row)}</p>
+          {queue && row.expires_at && <p>{expired ? "Approval expired on" : "Approval valid until"} {when(row.expires_at)}</p>}
+          {queue && (status === "pending" || status === "approved") && <div className="security-actions">
+            {(status === "pending" ? ["approve", "reject"] : ["revoke"]).map((operation) =>
+              <button type="button" key={operation} className="security-button" data-primary={operation === "approve"} disabled={action.pending}
+                onClick={() => void action.run(operation, { approval_id: row.id })}>
+                {operation[0].toUpperCase() + operation.slice(1)} request
+              </button>)}
+          </div>}
+        </article>;
+      })}
     </div>
   </Panel>;
 }

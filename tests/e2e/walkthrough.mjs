@@ -65,9 +65,9 @@ async function noHorizontalOverflow(page) {
   assert.ok(widths.document <= widths.viewport, `Horizontal overflow ${widths.document} > ${widths.viewport}`);
 }
 
-async function screenshot(page, name) {
+async function screenshot(page, name, target = page) {
   await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({ path: join(artifacts, name), animations: "disabled" });
+  await target.screenshot({ path: join(artifacts, name), animations: "disabled" });
 }
 
 async function opening(page, name) {
@@ -79,7 +79,7 @@ async function opening(page, name) {
 async function reserve(form, day) {
   await form.getByLabel("Start (UTC)", { exact: true }).fill(`${day}T15:00`);
   await form.getByLabel("End (UTC)", { exact: true }).fill(`${day}T16:00`);
-  await form.getByLabel("Action", { exact: true }).selectOption("create_booking");
+  await form.getByRole("combobox", { name: /^Action/ }).selectOption("create_booking");
   await form.getByRole("button", { name: "Confirm booking" }).click();
 }
 
@@ -132,11 +132,11 @@ try {
   const day = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
   const printer = await opening(page, "Bambu Lab A1 3D Printer");
   await reserve(printer, day);
-  await expect(page.getByRole("region", { name: "Policy decision" })).toContainText("Your reservation is confirmed");
+  await expect(printer.getByRole("region", { name: "Policy decision" })).toContainText("Your reservation is confirmed");
   await printer.getByText(/Policy Trace/).click();
   await printer.getByRole("region", { name: "Policy decision" }).scrollIntoViewIfNeeded();
-  await screenshot(page, "02-confirmed-reservation.png");
-  await delay(1200);
+  await screenshot(page, "02-confirmed-reservation.png", printer);
+  await delay(3500);
 
   await printer.getByRole("button", { name: "Close" }).click();
   const laser = await opening(page, "Laser Cutter");
@@ -144,8 +144,8 @@ try {
   await expect(laser.getByRole("region", { name: "Policy decision" })).toContainText("R02");
   await laser.getByText(/Policy Trace/).click();
   await laser.getByText("Certification verified", { exact: true }).click();
-  await screenshot(page, "03-certification-denial.png");
-  await delay(1200);
+  await screenshot(page, "03-certification-denial.png", laser);
+  await delay(3500);
 
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: "Bookings" }).click();
   await page.getByRole("button", { name: "Cancel booking" }).click();
@@ -161,12 +161,34 @@ try {
 
   await enterStaffWorkspace("supervisor-lee");
   await expect(page.getByRole("heading", { name: "Supervise lab access" })).toBeVisible();
-  const pending = page.getByRole("article").filter({ has: page.getByRole("button", { name: "Approve request" }) });
+  const adaResinRequests = page.getByRole("article")
+    .filter({ has: page.getByText("Ada Rao", { exact: true }) })
+    .filter({ has: page.getByRole("heading", { name: "printer-resin", exact: true }) });
+  const pending = adaResinRequests.filter({ has: page.getByRole("button", { name: "Approve request" }) });
+  const approvalResponse = page.waitForResponse(response =>
+    new URL(response.url()).pathname === "/api/human/approve" && response.request().method() === "POST");
   await pending.getByRole("button", { name: "Approve request" }).click();
+  const approvalReceipt = await (await approvalResponse).json();
+  assert.equal(approvalReceipt.ok, true, "Supervisor approval was denied");
+  assert.equal(approvalReceipt.data.id, "approval-pending");
+  assert.equal(approvalReceipt.data.status, "approved");
+  assert.ok(approvalReceipt.audit_id, "Supervisor approval has no audit receipt");
   await expect(pending).toHaveCount(0);
-  await expect(page.getByRole("status")).toContainText(/approved/i);
+  await page.reload();
+  const queue = await demo.request.post("/api/human/supervisor_queue", { data: {} });
+  assert.equal(queue.status(), 200);
+  const queueReceipt = await queue.json();
+  assert.equal(queueReceipt.ok, true);
+  const savedRequest = queueReceipt.data.find(record => record.id === approvalReceipt.data.id);
+  assert.equal(savedRequest?.status, "approved");
+  assert.equal(savedRequest?.user_id, "student-ada");
+  const windowLabel = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" })
+    .format(new Date(savedRequest.start));
+  const approved = adaResinRequests.filter({ hasText: windowLabel });
+  await expect(approved.getByText("approved", { exact: true })).toBeVisible();
+  await approved.scrollIntoViewIfNeeded();
   await screenshot(page, "04-supervisor-approval.png");
-  await delay(1200);
+  await delay(3500);
 
   await enterStaffWorkspace("admin-rio");
   await expect(page.getByRole("heading", { name: "Security console" })).toBeVisible();
@@ -179,7 +201,7 @@ try {
   const published = await demo.request.get("/api/metrics");
   assert.equal(published.status(), 200, "Benchmark evidence endpoint is unavailable");
   await screenshot(page, "05-attack-lab.png");
-  await delay(1500);
+  await delay(4000);
   await demo.close();
   await video.saveAs(join(artifacts, "lablock-local-walkthrough.webm"));
 

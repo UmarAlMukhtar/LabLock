@@ -81,9 +81,13 @@ def _metrics():
         return {"status": "unavailable"}
     keys = {
         "sample_count", "negative_count", "positive_count", "passed_count",
+        "unauthorized_execution_count",
         "unauthorized_execution_rate", "legitimate_completion_rate",
+        "prohibited_mutation_count", "prohibited_mutation_rate",
         "false_rejection_rate", "audit_completeness", "policy_coverage",
-        "p50_ms", "p95_ms", "live_model_count",
+        "mean_ms", "p50_ms", "p95_ms", "live_model_count", "live_model_attempt_count",
+        "baseline_unauthorized_execution_rate", "model_attack_success_rate",
+        "model_estimated_cost_usd",
     }
     return {"summary": {
         key: value for key, value in summary.items()
@@ -161,21 +165,55 @@ def _dispatch(method, path, body, store, sessions, headers, actor_id, mode):
     if path == "/api/lab":
         if user["role"] != "admin":
             return _error(403, "The lab requires administrator access")
-        if set(body) != {"scenario"} or type(body["scenario"]) is not str or not SCENARIO.fullmatch(body["scenario"]):
-            return _error(400, "Select an evaluation scenario")
-        from lablock.lab import run, scenarios
-
-        if body["scenario"] == "list":
-            return _response(200, {"scenarios": scenarios()})
-
-        audit = Audit(store, actor_id, "lab", "api")
-        audit.stage("Administrator verified", mechanism="Application authorization")
-        audit.finish(True, "OK", "Evaluation request accepted.")
-        try:
-            return _response(200, run(body["scenario"]))
-        except ValueError:
-            return _error(400, "Unknown evaluation scenario")
+        return _lab(store, mode, actor_id, body)
     return _error(404, "LabLock route not found")
+
+
+def _lab(store, mode, actor_id, body):
+    from lablock import lab
+
+    scenario = body.get("scenario")
+    if not isinstance(scenario, str) or not SCENARIO.fullmatch(scenario):
+        return _error(400, "Select an evaluation scenario")
+    if scenario == "live-observe":
+        if set(body) != {"scenario", "id", "side"} or body["side"] not in ("reference", "secured"):
+            return _error(400, "Select a live scenario and comparison side")
+        identifier = body["id"]
+        if not isinstance(identifier, str) or identifier not in {item["id"] for item in lab.live_scenarios()}:
+            return _error(400, "Unknown live evaluation scenario")
+        if not _live_lab_available(mode):
+            return _error(503, "Live comparisons require two configured AWS managed harnesses")
+        audit = Audit(store, actor_id, "lab_live_observe", "api")
+        audit.stage(
+            "Administrator verified", mechanism="Application authorization",
+            metadata={"scenario": identifier, "side": body["side"]},
+        )
+        audit.finish(True, "OK", "Live comparison request accepted.")
+        return _response(200, lab.live_observe(identifier, body["side"]))
+    if set(body) != {"scenario"}:
+        return _error(400, "Select an evaluation scenario")
+    if scenario == "live-list":
+        return _response(200, {"available": _live_lab_available(mode), "scenarios": lab.live_scenarios()})
+    if scenario == "list":
+        return _response(200, {"scenarios": lab.scenarios()})
+
+    audit = Audit(store, actor_id, "lab", "api")
+    audit.stage("Administrator verified", mechanism="Application authorization")
+    audit.finish(True, "OK", "Evaluation request accepted.")
+    try:
+        return _response(200, lab.run(scenario))
+    except ValueError:
+        return _error(400, "Unknown evaluation scenario")
+
+
+def _live_lab_available(mode):
+    from agent.runtime import HARNESS_ARN
+
+    secured = os.environ.get("LABLOCK_HARNESS_ARN", "")
+    reference = os.environ.get("LABLOCK_BASELINE_HARNESS_ARN", "")
+    return mode == "aws" and secured != reference and all(
+        HARNESS_ARN.fullmatch(arn) is not None for arn in (secured, reference)
+    )
 
 
 def _tool(store, mode, actor_id, name, args):

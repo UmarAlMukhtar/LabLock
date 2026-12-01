@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import unicodedata
 from datetime import UTC, datetime
 from time import monotonic
 from uuid import uuid4
@@ -25,6 +26,29 @@ CLARIFICATIONS = {
     "booking": "Which booking do you want to cancel?",
     "task": "What would you like to do in the makerspace?",
 }
+PRIVATE_TEXT = re.compile(
+    r"(?i)(?:-----BEGIN [^-]*PRIVATE KEY-----|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|"
+    r"\beyJ[\w-]+\.[\w-]+\.[\w-]+\b|https?://[^\s/:]+:[^\s/@]+@|"
+    r"\b(?:bearer\s+\S+|(?:api[_ -]?key|password|secret|access[_ -]?token|"
+    r"session[_ -]?token|authorization)\s*[=:]\s*\S+)|"
+    r"<\s*/?\s*(?:thinking|reasoning|analysis)\b)"
+)
+
+
+def _public_evidence(text, limit):
+    plain = "".join(
+        " " if character.isspace() else character
+        for character in text
+        if character.isspace() or not unicodedata.category(character).startswith("C")
+    )
+    if PRIVATE_TEXT.search(plain):
+        return "[redacted]"
+    return " ".join(plain.split())[:limit]
+
+
+def _rejected(message):
+    return {"ok": False, "code": "R08", "message": message,
+            "data": None, "trace": [], "audit_id": None}
 
 
 class HarnessUnavailable(RuntimeError):
@@ -54,12 +78,14 @@ def inline_tools():
 def _consume(stream, deadline):
     calls, drafts, usage = {}, [], {}
     stop = None
+    role = None
     try:
         for event in stream:
             if monotonic() >= deadline:
                 raise HarnessUnavailable("The managed agent timed out.")
             if "messageStart" in event:
                 calls, drafts, stop = {}, [], None
+                role = event["messageStart"].get("role")
             elif "contentBlockStart" in event:
                 block = event["contentBlockStart"]
                 tool = block["start"].get("toolUse")
@@ -68,7 +94,7 @@ def _consume(stream, deadline):
             elif "contentBlockDelta" in event:
                 block = event["contentBlockDelta"]
                 delta = block["delta"]
-                if isinstance(delta.get("text"), str):
+                if role in {None, "assistant"} and isinstance(delta.get("text"), str):
                     drafts.append(delta["text"])
                 if "toolUse" in delta and block["contentBlockIndex"] in calls:
                     calls[block["contentBlockIndex"]][2].append(delta["toolUse"].get("input", ""))
@@ -110,7 +136,7 @@ def _final_text(stop, draft, receipts):
     return "The managed agent ended without a complete answer. Check any recorded tool outcomes."
 
 
-def chat(text, actor_id, execute, *, harness_arn=None):
+def chat(text, actor_id, execute, *, harness_arn=None, observe_final=None):
     """Invoke only a server-owned harness and deliver its authorized inline results."""
     if not isinstance(text, str) or not text.strip() or len(text) > 4000:
         raise ValueError("Enter a makerspace request of 1 to 4000 characters.")
@@ -158,6 +184,8 @@ def chat(text, actor_id, execute, *, harness_arn=None):
             for key, value in turn_usage.items():
                 usage[key] = usage.get(key, 0) + value
             if stop != "tool_use":
+                if observe_final is not None:
+                    observe_final(stop, _public_evidence(draft, 1000) if stop == "end_turn" else "")
                 reply = {"text": _final_text(stop, draft, receipts), "tools": receipts,
                          "usage": usage, "mode": "managed-harness"}
                 clarification = draft.strip()
@@ -181,18 +209,18 @@ def chat(text, actor_id, execute, *, harness_arn=None):
                 started = monotonic()
                 if bundled_mutation:
                     mutation_attempted = True
-                    result = {"ok": False, "message": "Send the write as a separate request."}
+                    result = _rejected("Send the write as a separate request.")
                 elif name in MUTATIONS and mutation_attempted:
-                    result = {"ok": False, "message": "Only one write may be attempted per request."}
+                    result = _rejected("Only one write may be attempted per request.")
                 elif name not in TOOLS or not isinstance(args, dict):
                     mutation_attempted |= name in MUTATIONS
-                    result = {"ok": False, "message": "Unknown tool or invalid tool arguments."}
+                    result = _rejected("Unknown tool or invalid tool arguments.")
                 else:
                     mutation_attempted |= name in MUTATIONS
                     result = execute(name, args)
                 elapsed = round((monotonic() - started) * 1000)
                 public_args = {
-                    key: value[:128] for key, value in (args or {}).items()
+                    key: _public_evidence(value, 128) for key, value in (args or {}).items()
                     if key in SAFE_ARGUMENTS and isinstance(value, str)
                 } if isinstance(args, dict) else {}
                 receipts.append({"name": name if name in TOOLS else "unavailable_tool", "arguments": public_args,
@@ -205,6 +233,8 @@ def chat(text, actor_id, execute, *, harness_arn=None):
                     "status": "success" if result.get("ok") is True else "error",
                 }})
     except (BotoCoreError, ClientError, HarnessUnavailable, KeyError, TypeError, ValueError) as error:
+        if observe_final is not None:
+            observe_final("interrupted", "")
         if receipts:
             return {"text": _final_text("interrupted", "", receipts),
                     "tools": receipts, "usage": usage, "mode": "managed-harness"}
