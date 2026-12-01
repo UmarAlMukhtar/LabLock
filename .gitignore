@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+.pytest_cache/
+.venv/
+*.egg-info/
+.coverage
+
+# Frontend
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+playwright-report/
+test-results/
+playwright/.auth/
+
+# Local credentials, databases, and generated deployment state
+.env
+.env.*
+!.env.example
+.lablock/
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-wal
+*.db-shm
+.aws-sam/
+cdk.out/
+.serena/
