@@ -8,7 +8,7 @@ LabLock manages real digital reservations using synthetic makerspace records. Ph
 
 ![LabLock makerspace console](docs/media/01-landing.png)
 
-[Watch the local booking walkthrough](docs/media/lablock-local-walkthrough.webm) · [Inspect a certification denial](docs/media/03-certification-denial.png) · [View the mobile equipment explorer](docs/media/07-mobile-equipment.png)
+[Watch the captioned 2:05 demo](docs/media/lablock-demo.mp4) · [Original browser recording](docs/media/lablock-local-walkthrough.webm) · [Inspect a certification denial](docs/media/03-certification-denial.png) · [Mobile equipment explorer](docs/media/07-mobile-equipment.png)
 
 ## Run the local demo
 

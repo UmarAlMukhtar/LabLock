@@ -1,5 +1,7 @@
 # LabLock demo script
 
+The finished local film runs 2:05. Its captions accompany actual booking, approval and policy evidence. The recording plan below also identifies what to capture for the AWS submission. [Captioned local demonstration](media/lablock-demo.mp4)
+
 Approximate runtime 2 minutes 30 seconds. Use synthetic accounts and equipment. Start recording after sign-in so account secrets stay off screen.
 
 Use the verified local captures to rehearse the sequence. [Landing page](media/01-landing.png) · [Certification denial](media/03-certification-denial.png) · [Policy Lab](media/05-attack-lab.png) · [Local walkthrough recording](media/lablock-local-walkthrough.webm)

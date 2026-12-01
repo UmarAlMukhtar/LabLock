@@ -2,6 +2,8 @@
 
 **Builder Center draft**
 
+[Watch the captioned local demonstration](media/lablock-demo.mp4)
+
 AWS verification and submission are pending. [Eligibility checklist](eligibility-checklist.md)
 
 [Source repository](https://github.com/UmarAlMukhtar/LabLock)
