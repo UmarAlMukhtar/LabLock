@@ -2,7 +2,7 @@
 
 LabLock declares its AWS backend in CloudFormation. The application stack includes two Bedrock AgentCore managed harnesses using Nova 2 Lite, a versioned Bedrock Guardrail, an IAM-authenticated AgentCore Gateway with Cedar in enforce mode, Lambda functions, DynamoDB, a Cognito user pool, a JWT-protected HTTP API, and CloudWatch log groups. A second stack owns a private encrypted S3 bucket for Lambda releases.
 
-On December 1, 2026, AWS sign-in and STS identity verification succeeded. The Mumbai Region (`ap-south-1`) exposed the required AgentCore CloudFormation types and the active Nova 2 Lite inference profile. AWS declined the bounded inference probe pending account verification. AWS says verification normally takes less than two hours. Deployment and live integration checks remain pending. No LabLock AWS resources were created.
+On December 1, 2026, AWS sign-in and STS identity verification succeeded. Mumbai (`ap-south-1`) exposed the required AgentCore CloudFormation types and the active Nova 2 Lite inference profile. AWS first declined the bounded inference probe pending account verification. A later corrected probe returned `ValidationException: Operation not allowed`. The live stack requires nonzero model inference and AgentCore allowances in Mumbai. No LabLock AWS resources were created.
 
 ## Preflight
 
