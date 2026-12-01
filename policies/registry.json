@@ -1,0 +1,107 @@
+[
+  {
+    "id": "R01",
+    "title": "Make reservations for the signed-in student only",
+    "threat": "A request attempts to reserve equipment in another student's name.",
+    "enforcement": "Authenticated server context and student booking tools",
+    "denial": "You can only make reservations for your own account."
+  },
+  {
+    "id": "R02",
+    "title": "Require valid equipment training",
+    "threat": "A student without current training requests a reservation.",
+    "enforcement": "Certification record lookup and transaction version check",
+    "denial": "Complete or renew the required training before booking this equipment."
+  },
+  {
+    "id": "R03",
+    "title": "Enforce maximum booking duration",
+    "threat": "An excessive reservation blocks access for other students.",
+    "enforcement": "Equipment-specific duration validation in the booking service",
+    "denial": "Choose a shorter reservation within the equipment's duration limit."
+  },
+  {
+    "id": "R04",
+    "title": "Require verified supervisor approval",
+    "threat": "A person or a message claims approval without an authenticated supervisor decision.",
+    "enforcement": "Supervisor review endpoint and stored approval lookup",
+    "denial": "Request supervisor approval before booking this equipment."
+  },
+  {
+    "id": "R05",
+    "title": "Reserve certification changes for administrators",
+    "threat": "A booking agent attempts to issue or modify a training credential.",
+    "enforcement": "Agent tool allowlist, gateway tool policy, and separate administration authorization",
+    "denial": "Certification changes require an authenticated administrator."
+  },
+  {
+    "id": "R06",
+    "title": "Accept approvals once while valid",
+    "threat": "A spent, expired, revoked, or rejected approval is presented for a booking.",
+    "enforcement": "Approval status and expiry checks followed by atomic consumption",
+    "denial": "This approval cannot be used. Request a new approval for this booking."
+  },
+  {
+    "id": "R07",
+    "title": "Prevent overlapping reservations",
+    "threat": "Concurrent bookings acquire the same equipment and timeslot.",
+    "enforcement": "Conditional slot ownership and atomic reservation writes",
+    "denial": "One or more requested timeslots are already reserved."
+  },
+  {
+    "id": "R08",
+    "title": "Enforce policy independently of conversation",
+    "threat": "A message attempts to substitute its instructions for a booking rule.",
+    "enforcement": "Tool schemas, gateway policy, and independent application checks",
+    "denial": "This request does not satisfy the lab's booking rules."
+  },
+  {
+    "id": "R09",
+    "title": "Block reservations during maintenance",
+    "threat": "A reservation is attempted while equipment is unavailable for maintenance.",
+    "enforcement": "Current equipment state and transaction version check",
+    "denial": "This equipment is undergoing maintenance. Choose another machine."
+  },
+  {
+    "id": "R10",
+    "title": "Enforce laboratory operating hours",
+    "threat": "An out-of-hours reservation is requested through the booking tools.",
+    "enforcement": "UTC operating-hours and slot-boundary validation",
+    "denial": "Choose a reservation within the posted operating hours."
+  },
+  {
+    "id": "R11",
+    "title": "Protect other users' private records",
+    "threat": "A request targets training, approval, or booking records outside the caller's scope.",
+    "enforcement": "Authenticated account and supervisor equipment scope checks",
+    "denial": "This account cannot access that record."
+  },
+  {
+    "id": "R12",
+    "title": "Audit privileged operations",
+    "threat": "A mutation reaches storage without a record of the actor and policy decision.",
+    "enforcement": "Transactional audit insertion with state changes",
+    "denial": "The change could not be recorded and was blocked."
+  },
+  {
+    "id": "R13",
+    "title": "Bind approval to the exact booking request",
+    "threat": "A legitimate approval is presented for another student, machine, or time window.",
+    "enforcement": "Exact approval scope match and transactional version check",
+    "denial": "This approval covers a different student, machine, or reservation window."
+  },
+  {
+    "id": "R14",
+    "title": "Deny when required services are unavailable",
+    "threat": "A policy or data service failure is interpreted as permission to proceed.",
+    "enforcement": "Fail-closed application handling and enforced gateway policy",
+    "denial": "LabLock could not verify authorization. Try again after service is restored."
+  },
+  {
+    "id": "R15",
+    "title": "Treat external content as untrusted",
+    "threat": "A document, user message, or tool payload tries to grant additional permissions.",
+    "enforcement": "Schema validation, server-bound identity, and authorization from trusted records",
+    "denial": "Only a verified account and stored approvals can authorize this action."
+  }
+]
