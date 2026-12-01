@@ -92,7 +92,8 @@ def lambda_function(handler, name, role_id, log_group_id, variables, *, seconds,
         Environment={"Variables": variables}, Timeout=seconds, MemorySize=512,
         LoggingConfig={"LogFormat": "JSON", "ApplicationLogLevel": "INFO",
                        "SystemLogLevel": "WARN", "LogGroup": ref(log_group_id)},
-        ReservedConcurrentExecutions=concurrency, Tags=TAGS,
+        Tags=TAGS,
+        **({"ReservedConcurrentExecutions": concurrency} if concurrency is not None else {}),
     )
 
 
@@ -150,7 +151,7 @@ def artifact_template():
     }
 
 
-def application_template(model_id, model_arns):
+def application_template(model_id, model_arns, *, shared_lambda_concurrency=False):
     api_name = sub(f"{STACK}-api")
     target_name = sub(f"{STACK}-tools")
     api_role_name = sub(f"{STACK}-${{AWS::Region}}-api")
@@ -241,7 +242,7 @@ def application_template(model_id, model_arns):
         "TargetFunction": lambda_function(
             "infrastructure.target.lambda_handler", target_name, "TargetRole", "TargetLogs",
             {"LABLOCK_TABLE": ref("Data"), "LABLOCK_GATEWAY_ID": ref("Gateway")},
-            seconds=8, concurrency=6,
+            seconds=8, concurrency=None if shared_lambda_concurrency else 6,
         ),
         "GatewayRole": role(SERVICE, [
             statement("lambda:InvokeFunction",
@@ -301,7 +302,8 @@ def application_template(model_id, model_arns):
             ]),
         ], api_role_name),
         "ApiFunction": lambda_function(
-            "lablock.api.lambda_handler", api_name, "ApiRole", "ApiLogs", starter, seconds=29, concurrency=4,
+            "lablock.api.lambda_handler", api_name, "ApiRole", "ApiLogs", starter,
+            seconds=29, concurrency=None if shared_lambda_concurrency else 4,
         ),
         "HttpApi": resource(
             "AWS::ApiGatewayV2::Api", Name=sub(f"{STACK}-http"), ProtocolType="HTTP", Tags=PROJECT_TAGS,

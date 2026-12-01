@@ -9,7 +9,9 @@ from unittest.mock import Mock, patch
 from uuid import UUID
 
 from agent import gateway, runtime
+from infrastructure.cloud import application_template
 from lablock.contracts import TOOLS
+from scripts.cloud import MODEL, check_model, valid_origin
 
 try:
     from botocore.exceptions import ClientError
@@ -21,6 +23,54 @@ except ImportError:
 HARNESS = "arn:aws:bedrock-agentcore:us-east-1:111122223333:harness/LabLock-abcdef1234"
 GATEWAY = "arn:aws:bedrock-agentcore:us-east-1:111122223333:gateway/lablock-abcdef1234"
 ROLE = "arn:aws:iam::111122223333:role/service-role/LabLockApi"
+
+
+class DeploymentContractTests(unittest.TestCase):
+    def test_shared_lambda_concurrency_omits_only_reservations(self):
+        model_arns = ["arn:aws:bedrock:::foundation-model/amazon.nova-2-lite-v1:0"]
+        default = application_template(MODEL, model_arns)
+        shared = application_template(MODEL, model_arns, shared_lambda_concurrency=True)
+        for function, limit in (("ApiFunction", 4), ("TargetFunction", 6)):
+            properties = default["Resources"][function]["Properties"]
+            self.assertEqual(properties.pop("ReservedConcurrentExecutions"), limit)
+        self.assertEqual(default, shared)
+
+    def test_global_profile_accepts_only_nova_foundation_model_arns(self):
+        account, region = "111122223333", "us-east-1"
+        profile_arn = f"arn:aws:bedrock:{region}:{account}:inference-profile/{MODEL}"
+        regionless = "arn:aws:bedrock:::foundation-model/amazon.nova-2-lite-v1:0"
+        regional = f"arn:aws:bedrock:{region}::foundation-model/amazon.nova-2-lite-v1:0"
+        model = Mock()
+        models = [{"modelArn": arn} for arn in (regional, regionless, regional)]
+        profile = {"status": "ACTIVE", "inferenceProfileArn": profile_arn, "models": models}
+        model.get_inference_profile.return_value = profile
+        session = SimpleNamespace(region_name=region, client=Mock(return_value=model))
+        self.assertEqual(check_model(session, account), [profile_arn, regionless, regional])
+        model.get_inference_profile.assert_called_once_with(inferenceProfileIdentifier=MODEL)
+        for arn in (
+            regional.replace("::foundation", ":111122223333:foundation"),
+            regional.replace("nova-2-lite", "nova-micro"),
+            regional.replace(":bedrock:", ":s3:"),
+            regional.replace("arn:aws:", "arn:aws-us-gov:"),
+        ):
+            with self.subTest(arn=arn):
+                profile["models"] = [{"modelArn": arn}]
+                with self.assertRaisesRegex(ValueError, "unexpected foundation model"):
+                    check_model(session, account)
+
+    def test_development_origin_is_limited_to_literal_loopback_and_valid_port(self):
+        for origin in ("http://localhost:3000", "http://127.0.0.1:65535", "https://demo.example.com"):
+            with self.subTest(origin=origin):
+                self.assertEqual(valid_origin(origin), origin)
+        for origin in (
+            "http://localhost", "http://localhost:0", "http://localhost:65536", "http://localhost:abc",
+            "http://localhost.evil.example:3000", "http://127.0.0.2:3000", "http://demo.example.com",
+            "http://user@localhost:3000", "http://localhost:3000/login", "http://localhost:3000?",
+            "http://localhost:3000#x", "https://demo.example.com:3000",
+        ):
+            with self.subTest(origin=origin):
+                with self.assertRaises(ValueError):
+                    valid_origin(origin)
 
 
 class EventStream(list):

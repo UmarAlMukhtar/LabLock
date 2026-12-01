@@ -4,8 +4,7 @@ Deadline **December 3, 2026 at 1:29 p.m. IST** (December 2 at 11:59 p.m. PST). [
 
 ## Entrant and entry rules
 
-- [ ] Confirm all entrants are at least 18 and meet the residence rules and have an AWS Builder Center profile and an AWS account.
-- [ ] Confirm that no entrant is an employee of Amazon or its subsidiaries or affiliates, or an immediate family or household member of one.
+- [x] The entrant confirmed personal eligibility under the age, residence, account and employment rules.
 - [ ] Confirm the team has at most five members and is submitting a single entry.
 - [ ] Confirm the agent is original and previously unpublished.
 - [x] The public LabLock repository includes the MIT license. [Source repository](https://github.com/UmarAlMukhtar/LabLock) · [MIT license](../LICENSE)

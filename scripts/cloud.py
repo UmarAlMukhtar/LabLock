@@ -110,7 +110,7 @@ def check_model(session, account):
     ):
         raise ValueError("Nova 2 Lite global inference profile is unavailable in the verified account and Region.")
     model_arns = [entry["modelArn"] for entry in profile["models"]]
-    if any(not re.fullmatch(r"arn:aws:bedrock:[a-z0-9-]+::foundation-model/amazon\.nova-2-lite-v1:0", arn)
+    if any(not re.fullmatch(r"arn:aws:bedrock:[a-z0-9-]*::foundation-model/amazon\.nova-2-lite-v1:0", arn)
            for arn in model_arns):
         raise ValueError("The inference profile returned an unexpected foundation model.")
     return [profile_arn, *sorted(set(model_arns))]
@@ -160,20 +160,24 @@ def package(destination):
 
 
 def valid_origin(value):
+    loopback = re.fullmatch(r"http://(localhost|127\.0\.0\.1):([0-9]{1,5})", value)
+    if loopback and 1 <= int(loopback[2]) <= 65535:
+        return f"http://{loopback[1]}:{int(loopback[2])}"
+
     origin = urlsplit(value)
     if (
         origin.scheme != "https" or not origin.hostname or origin.netloc != origin.hostname
         or not re.fullmatch(r"(?:[a-z0-9-]+\.)+[a-z0-9-]+", origin.hostname)
         or origin.path not in ("", "/") or origin.query or origin.fragment
     ):
-        raise ValueError("Web origin must be an HTTPS hostname without credentials, a port, or a path.")
+        raise ValueError("Use an HTTPS hostname or an HTTP localhost or 127.0.0.1 origin with a valid port.")
     return f"https://{origin.hostname}"
 
 
 def deploy(session, args):
     origin = valid_origin(args.web_origin)
     cfn, model_arns = preflight(session, args, probe=True)
-    template = application_template(MODEL, model_arns)
+    template = application_template(MODEL, model_arns, shared_lambda_concurrency=args.shared_lambda_concurrency)
     cfn.validate_template(TemplateBody=json.dumps(template, separators=(",", ":")))
     with tempfile.TemporaryDirectory(prefix="lablock-release-") as temp:
         bundle = package(Path(temp) / "lambda")
@@ -269,6 +273,10 @@ def configuration():
             cmd.add_argument("--probe-model", action="store_true", help="Make one eight-token Bedrock model call.")
         if name == "deploy":
             cmd.add_argument("--web-origin", required=True)
+            cmd.add_argument(
+                "--shared-lambda-concurrency", action="store_true",
+                help="Use the Region's shared Lambda pool when function reservations are unavailable.",
+            )
         if name == "map-user":
             cmd.add_argument("--username", required=True, help="Confirmed Cognito username.")
             cmd.add_argument("--actor", choices=ACTORS, required=True, help="Existing LabLock synthetic account.")

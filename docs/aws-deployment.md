@@ -2,16 +2,26 @@
 
 LabLock declares its AWS backend in CloudFormation. The application stack includes two Bedrock AgentCore managed harnesses using Nova 2 Lite, a versioned Bedrock Guardrail, an IAM-authenticated AgentCore Gateway with Cedar in enforce mode, Lambda functions, DynamoDB, a Cognito user pool, a JWT-protected HTTP API, and CloudWatch log groups. A second stack owns a private encrypted S3 bucket for Lambda releases.
 
-This workspace has no authenticated AWS profile or configured Region. An AWS account is required to verify provisioning, model calls, managed inline handoffs, JWT authentication, and Gateway policy decisions.
+On December 1, 2026, AWS sign-in and STS identity verification succeeded. The Mumbai Region (`ap-south-1`) exposed the required AgentCore CloudFormation types and the active Nova 2 Lite inference profile. AWS declined the bounded inference probe pending account verification. AWS says verification normally takes less than two hours. Deployment and live integration checks remain pending. No LabLock AWS resources were created.
 
 ## Preflight
 
-Install Python 3.13+ and the pinned SDK. Authenticate with your existing AWS CLI profile and set `LABLOCK_PROFILE`, `LABLOCK_REGION`, and `LABLOCK_ACCOUNT` in your shell. Set `LABLOCK_WEB_ORIGIN` to the final frontend's HTTPS origin. The deployer verifies the named profile against the explicit account ID before changing resources.
+Install Python 3.13+ and the pinned SDK. Authenticate with your AWS CLI profile and set `LABLOCK_PROFILE`, `LABLOCK_REGION`, and `LABLOCK_ACCOUNT` in your shell. The deployer verifies the named profile against the expected account before changing resources.
 
 ```bash
 python -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements-cloud.txt
+```
+
+To authenticate through AWS console sign-in, run the following. The CRT extra is needed in the local deployer environment for this sign-in method.
+
+```bash
+aws login --profile lablock --region ap-south-1
+python -m pip install 'botocore[crt]==1.44.16'
+```
+
+```bash
 python -m scripts.cloud preflight \
   --profile "$LABLOCK_PROFILE" --region "$LABLOCK_REGION" --account "$LABLOCK_ACCOUNT"
 ```
@@ -22,13 +32,17 @@ Use a deployment principal allowed to manage both CloudFormation stacks and thei
 
 ## Deploy and sign in
 
+Set `LABLOCK_WEB_ORIGIN` to the frontend's HTTPS origin for a hosted deployment. For development, use `http://localhost:3000` or `http://127.0.0.1:3000` with an explicit port. Open the frontend at the exact host and port you register with Cognito.
+
 ```bash
 python -m scripts.cloud deploy \
   --profile "$LABLOCK_PROFILE" --region "$LABLOCK_REGION" --account "$LABLOCK_ACCOUNT" \
   --web-origin "$LABLOCK_WEB_ORIGIN"
 ```
 
-1. Set the frontend host build variables from the output. Set `LABLOCK_API_ORIGIN`, `NEXT_PUBLIC_COGNITO_DOMAIN`, and `NEXT_PUBLIC_COGNITO_CLIENT_ID`. Build from `apps/web` and publish to the supplied HTTPS origin. Enable server-side Next.js support for the API proxy.
+If a low regional Lambda quota prevents creating reserved concurrency, add `--shared-lambda-concurrency` to the deployment command. This omits the function reservations and uses the shared regional Lambda quota. HTTP API throttles still apply. By default, LabLock reserves four concurrent executions for the API and six for the tools.
+
+1. Set `LABLOCK_API_ORIGIN`, `NEXT_PUBLIC_COGNITO_DOMAIN`, and `NEXT_PUBLIC_COGNITO_CLIENT_ID` from the deployment output. Run Next.js from `apps/web` for development or build and publish it at the registered HTTPS origin. The API proxy uses the Next.js server.
 2. Cognito registers `/auth/callback` and `/login` on that exact origin and uses authorization code with PKCE and the `openid` scope. Self-registration is disabled. Create each intended reviewer account in the LabLock Cognito pool and have that person complete initial sign-in and confirm their account.
 3. Bind the confirmed Cognito account to a synthetic LabLock user. Set `LABLOCK_COGNITO_USERNAME` to the confirmed username and choose `student-ada`, `student-ben`, `supervisor-lee`, or `admin-rio`. Assign privileged users only to their intended operators.
 
@@ -52,7 +66,7 @@ For a failed CloudFormation run, inspect the first failed resource in CloudForma
 
 ## Cost and cleanup
 
-The stack uses on-demand DynamoDB, Lambda reserved concurrency of four for the API and six for the tools, seven-day retention for app-controlled log groups, and disabled persistent AgentCore Memory. Both managed harnesses cap output at 800 tokens across up to four iterations per invocation and use a 20-second harness timeout. The app also limits inline handoffs. A runtime session expires after 60 seconds idle or 120 seconds total. [Harness cost controls](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/harness-operations.html)
+The stack uses on-demand DynamoDB, seven-day retention for app-controlled log groups and disabled persistent AgentCore Memory. Both managed harnesses cap output at 800 tokens across up to four iterations per invocation and use a 20-second harness timeout. The app also limits inline handoffs. A runtime session expires after 60 seconds idle or 120 seconds total. [Harness cost controls](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/harness-operations.html)
 
 At a demo scale of 200 Gateway operations and 100 policy authorization requests, published unit rates imply **$0.0035** for those request types. With 100 harness sessions, five active vCPU-seconds and 70 GiB-seconds per session, published v2 consumption rates would add about **$0.051** for runtime. Those session sizes are assumptions and need measurement in the account. Model inference, Guardrails, any separately billed policy token features, Cognito, API Gateway, Lambda, DynamoDB, S3, CloudWatch, and frontend hosting are separate. Estimate inference from measured input and output tokens and the Nova 2 Lite rates for the selected profile. Confirm pricing before deployment. [AgentCore pricing](https://aws.amazon.com/bedrock/agentcore/pricing/) · [Amazon Bedrock pricing](https://aws.amazon.com/bedrock/pricing/) · [AWS Pricing Calculator](https://calculator.aws/)
 
