@@ -72,15 +72,15 @@ async function screenshot(page, name, target = page) {
 
 async function opening(page, name) {
   await page.getByRole("article").filter({ has: page.getByRole("heading", { name, exact: true }) })
-    .getByRole("button", { name: "View equipment" }).click();
-  return page.getByRole("region", { name: `Reservation for ${name}` });
+    .getByRole("button", { name: `View equipment · ${name}`, exact: true }).click();
+  const form = page.getByRole("region", { name: `Reservation for ${name}` });
+  await expect(form.getByRole("heading", { name, exact: true })).toBeFocused();
+  return form;
 }
 
-async function reserve(form, day) {
+async function fillReservationWindow(form, day) {
   await form.getByLabel("Start (UTC)", { exact: true }).fill(`${day}T15:00`);
   await form.getByLabel("End (UTC)", { exact: true }).fill(`${day}T16:00`);
-  await form.getByRole("combobox", { name: /^Action/ }).selectOption("create_booking");
-  await form.getByRole("button", { name: "Confirm booking" }).click();
 }
 
 try {
@@ -105,18 +105,30 @@ try {
   const credentials = JSON.parse(await readFile(credentialsPath, "utf8"));
   browser = await chromium.launch({ headless: false });
   const desktop = { width: 1280, height: 800 };
-  const signInContext = await browser.newContext({ baseURL: origin, viewport: desktop });
+  const signInContext = await browser.newContext({
+    baseURL: origin, viewport: desktop, reducedMotion: "no-preference",
+  });
   const landing = await signInContext.newPage();
   await landing.goto("/");
-  await expect(landing.getByRole("heading", { level: 1 })).toHaveText(/Intelligent access/);
+  await expect(landing.getByRole("heading", { level: 1 })).toHaveText("Reserve equipment");
+  await expect(landing.locator("html")).toHaveCSS("scroll-behavior", "smooth");
+  await expect(landing.locator(".view-enter").first()).toHaveCSS("animation-name", "view-arrival");
+  const supportsScrollTimeline = await landing.evaluate(() =>
+    CSS.supports("animation-timeline: view()") && CSS.supports("animation-range: entry 0% entry 85%"));
+  if (supportsScrollTimeline) {
+    await expect(landing.locator(".reveal-on-scroll").first()).toHaveCSS("animation-timeline", "view()");
+  }
   await noHorizontalOverflow(landing);
   await screenshot(landing, "01-landing.png");
-  await landing.getByRole("link", { name: "Open the demo", exact: true }).first().click();
-  await expect(landing.getByRole("heading", { name: "Sign in to LabLock" })).toBeVisible();
+  const openWorkspace = landing.getByRole("main").getByRole("link", { name: "Open workspace", exact: true });
+  await openWorkspace.focus();
+  await expect(openWorkspace).toBeFocused();
+  await landing.keyboard.press("Enter");
+  await expect(landing.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
   await landing.getByLabel("Username").fill("student-ada");
   await landing.getByLabel("Password").fill(credentials["student-ada"]);
   await landing.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(landing.getByRole("heading", { name: "Workshop access" })).toBeVisible();
+  await expect(landing.getByRole("heading", { name: "Equipment", level: 1, exact: true })).toBeVisible();
   const storageState = await signInContext.storageState();
   await signInContext.close();
 
@@ -127,11 +139,21 @@ try {
   const page = await demo.newPage();
   const video = page.video();
   await page.goto("/workspace");
-  await expect(page.getByRole("heading", { name: "Workshop access" })).toBeVisible();
-  await page.getByRole("link", { name: "Find equipment", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Equipment", level: 1, exact: true })).toBeVisible();
   const day = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
   const printer = await opening(page, "Bambu Lab A1 3D Printer");
-  await reserve(printer, day);
+  await fillReservationWindow(printer, day);
+  const defaultSubmit = printer.locator('form button[type="submit"]:enabled').first();
+  await expect(defaultSubmit).toHaveAccessibleName("Check availability");
+  await defaultSubmit.press("Enter");
+  await expect(printer.getByRole("region", { name: "Policy decision" })).toContainText("available for the selected time");
+  const bookingList = await demo.request.post("/api/tools/get_my_bookings", { data: {} });
+  const bookingListReceipt = await bookingList.json();
+  assert.equal(bookingList.status(), 200);
+  assert.equal(bookingListReceipt.ok, true);
+  assert.ok(!bookingListReceipt.data.some(row => row.equipment_id === "printer-a1" && row.start.startsWith(day)),
+    "Checking availability must leave the reservation unbooked");
+  await printer.getByRole("button", { name: "Confirm booking", exact: true }).click();
   await expect(printer.getByRole("region", { name: "Policy decision" })).toContainText("Your reservation is confirmed");
   await printer.getByText(/Policy Trace/).click();
   await printer.getByRole("region", { name: "Policy decision" }).scrollIntoViewIfNeeded();
@@ -139,8 +161,10 @@ try {
   await delay(3500);
 
   await printer.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("button", { name: "View equipment · Bambu Lab A1 3D Printer", exact: true })).toBeFocused();
   const laser = await opening(page, "Laser Cutter");
-  await reserve(laser, day);
+  await fillReservationWindow(laser, day);
+  await laser.getByRole("button", { name: "Confirm booking", exact: true }).click();
   await expect(laser.getByRole("region", { name: "Policy decision" })).toContainText("R02");
   await laser.getByText(/Policy Trace/).click();
   await laser.getByText("Certification verified", { exact: true }).click();
@@ -162,8 +186,8 @@ try {
   await enterStaffWorkspace("supervisor-lee");
   await expect(page.getByRole("heading", { name: "Supervise lab access" })).toBeVisible();
   const adaResinRequests = page.getByRole("article")
-    .filter({ has: page.getByText("Ada Rao", { exact: true }) })
-    .filter({ has: page.getByRole("heading", { name: "printer-resin", exact: true }) });
+    .filter({ has: page.getByRole("heading", { name: "Ada Rao", exact: true }) })
+    .filter({ has: page.getByText("printer-resin", { exact: true }) });
   const pending = adaResinRequests.filter({ has: page.getByRole("button", { name: "Approve request" }) });
   const approvalResponse = page.waitForResponse(response =>
     new URL(response.url()).pathname === "/api/human/approve" && response.request().method() === "POST");
@@ -186,8 +210,14 @@ try {
     .format(new Date(savedRequest.start));
   const approved = adaResinRequests.filter({ hasText: windowLabel });
   await expect(approved.getByText("approved", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Approval queue", level: 2, exact: true })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({
+    path: join(artifacts, "04-supervisor-approval.png"),
+    fullPage: true,
+    animations: "disabled",
+  });
   await approved.scrollIntoViewIfNeeded();
-  await screenshot(page, "04-supervisor-approval.png");
   await delay(3500);
 
   await enterStaffWorkspace("admin-rio");
@@ -216,10 +246,29 @@ try {
   });
   assert.equal(mobileLogin.status(), 200, "Mobile fixture sign-in failed");
   await mobilePage.goto("/workspace?view=equipment");
-  await expect(mobilePage.getByRole("heading", { name: "Equipment explorer" })).toBeVisible();
+  await expect(mobilePage.getByRole("heading", { name: "Equipment", level: 1, exact: true })).toBeVisible();
   await expect(mobilePage.getByRole("heading", { name: "Bambu Lab A1 3D Printer" })).toBeVisible();
   await noHorizontalOverflow(mobilePage);
   await screenshot(mobilePage, "07-mobile-equipment.png");
+  await mobilePage.goto("/workspace?view=overview");
+  await expect(mobilePage.getByRole("heading", { name: "Overview", level: 1, exact: true })).toBeVisible();
+
+  const reducedMotion = await browser.newContext({
+    baseURL: origin, viewport: desktop, reducedMotion: "reduce", javaScriptEnabled: false,
+  });
+  const staticLanding = await reducedMotion.newPage();
+  await staticLanding.goto("/");
+  await expect(staticLanding.locator("html")).toHaveCSS("scroll-behavior", "auto");
+  for (const selector of [".view-enter", ".reveal-on-scroll"]) {
+    const section = staticLanding.locator(selector).first();
+    await expect(section).toBeVisible();
+    await expect(section).toHaveCSS("animation-name", "none");
+    await expect(section).toHaveCSS("opacity", "1");
+  }
+  await staticLanding.getByRole("link", { name: "How it works", exact: true }).press("Enter");
+  await expect(staticLanding).toHaveURL(/#controls$/);
+  await expect(staticLanding.locator("#controls")).toBeInViewport();
+  await reducedMotion.close();
 
   await mkdir(output, { recursive: true });
   await cp(artifacts, output, { recursive: true });

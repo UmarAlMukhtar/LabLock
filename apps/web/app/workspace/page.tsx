@@ -5,5 +5,5 @@ import './workspace.css';
 export const metadata = { title: 'Makerspace workspace | LabLock' };
 
 export default function Page() {
-  return <Suspense fallback={<main className="page-wrap" aria-busy="true">Loading your workspace…</main>}><Workspace /></Suspense>;
+  return <Suspense fallback={<div className="page-wrap" aria-busy="true">Loading your workspace…</div>}><Workspace /></Suspense>;
 }

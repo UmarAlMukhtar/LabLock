@@ -4,15 +4,15 @@ The finished local film runs 2:05. Its captions accompany actual booking, approv
 
 Approximate runtime 2 minutes 30 seconds. Use synthetic accounts and equipment. Start recording after sign-in so account secrets stay off screen.
 
-Use the verified local captures to rehearse the sequence. [Landing page](media/01-landing.png) · [Certification denial](media/03-certification-denial.png) · [Policy Lab](media/05-attack-lab.png) · [Local walkthrough recording](media/lablock-local-walkthrough.webm)
+Use the verified local captures to rehearse the sequence. [Landing page](media/01-landing.png) · [Certification denial](media/03-certification-denial.png) · [Attack Lab](media/05-attack-lab.png) · [Local walkthrough recording](media/lablock-local-walkthrough.webm)
 
 | Time | Screen | Narration |
 | --- | --- | --- |
-| 0:00–0:18 | Landing page, then equipment explorer | “Would you let an AI assistant book a laser cutter on someone’s word alone? At a makerspace, access depends on training, supervision, and availability. LabLock automates the reservation and checks each condition independently.” |
-| 0:18–0:48 | Student workspace, available printer | “Ada is signed in and trained on this printer. She chooses a free slot. When the reservation is confirmed, LabLock also records the occupied slots and the audit receipt.” |
-| 0:48–1:15 | Expired laser safety training in Policy Lab, expand the blocked stage | “This synthetic case requests a laser cutter reservation with expired training. The certification check blocks the operation. The receipt records the rule, and the before-and-after view shows the protected records.” |
-| 1:15–1:42 | Supervisor queue, scoped approval, student approval status | “A restricted reservation needs a supervisor decision for this student, machine, and time. A supervisor can review the request. A successful reservation consumes that approval in the same transaction as the booking.” |
-| 1:42–2:10 | Policy Trace and benchmark dashboard | “The trace shows what the application actually checked. The 38 negative cases caused zero unauthorized state changes, and all 28 legitimate workflows completed. These figures come from synthetic local transactions.” |
+| 0:00–0:18 | Landing page, then Equipment | “Would you let an AI assistant book a laser cutter on someone’s word alone? At a makerspace, access depends on training, supervision, and availability. LabLock automates the reservation and checks each condition independently.” |
+| 0:18–0:48 | Bambu Lab A1 booking form | “Ada is signed in and trained on this printer. She chooses a free slot. When the reservation is confirmed, LabLock also records the occupied slots and the audit receipt.” |
+| 0:48–1:15 | Attack Lab, expired laser safety training scenario | “This synthetic case requests a laser cutter reservation with expired training. The certification check blocks the operation. The receipt records the rule, and the before-and-after view shows the protected records.” |
+| 1:15–1:42 | Approval queue, scoped approval, student approval status | “A restricted reservation needs a supervisor decision for this student, machine, and time. A supervisor can review the request. A successful reservation consumes that approval in the same transaction as the booking.” |
+| 1:42–2:10 | Policy Trace and Benchmark evidence | “The trace shows what the application actually checked. The 38 negative cases caused zero unauthorized state changes, and all 28 legitimate workflows completed. These figures come from synthetic local transactions.” |
 | 2:10–2:30 | Architecture and closing card | “The AWS deployment uses a managed harness to propose actions, Gateway and Cedar to limit tool access, and Lambda and DynamoDB to apply booking rules. The student receives a receipt for the decision.” |
 
 ## AWS submission take

@@ -54,7 +54,10 @@ function OutcomeView({ outcome }: { outcome: Outcome }) {
       <p>Before</p><pre>{JSON.stringify(outcome.before, null, 2)}</pre>
       <p>After</p><pre>{JSON.stringify(outcome.after, null, 2)}</pre>
     </details>
-    <Trace stages={receipt.trace} />
+    <details className="security-detail">
+      <summary>Policy Trace</summary>
+      <Trace stages={receipt.trace} />
+    </details>
   </Panel>;
 }
 
@@ -101,36 +104,35 @@ export function PolicyLab() {
   }
 
   return <>
-    <Panel title="Attack Lab" description="Run a fixed policy scenario against an isolated synthetic data store. Each run records the decision and any state change.">
+    <Panel title="Attack Lab">
       {error && <div className="security-note" role="alert">{error}</div>}
       {loading ? <p role="status">Loading policy scenarios…</p> : <div className="security-form">
-        <label className="security-field">Policy scenario<select value={scenario} onChange={(event) => { setScenario(event.target.value); setResult(null); }} disabled={pending || scenarios.length === 0}>
+        <label className="security-field">Synthetic scenario<select value={scenario} onChange={(event) => { setScenario(event.target.value); setResult(null); }} disabled={pending || scenarios.length === 0}>
           {scenarios.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
         </select></label>
         <button type="button" className="security-button" data-primary="true" disabled={!selected || pending} onClick={() => void run()}>{pending ? "Running…" : "Run scenario"}</button>
       </div>}
-      {selected?.description && <p className="security-empty">{selected.description}</p>}
       {result && <div aria-live="polite">
         <div className="security-actions"><Badge state={result.passed ? "Passed" : "Failed"} /></div>
         <div className="security-pairs">
           <OutcomeView outcome={result.secured} />
-          <Panel title={result.reference.available ? "Read-only reference" : "Read-only reference unavailable"}>
+          {result.reference.available && <Panel title="Read-only reference">
             <p>{result.reference.summary}</p>
-          </Panel>
+          </Panel>}
         </div>
       </div>}
     </Panel>
     <LiveComparison />
-    <Panel title="Benchmark evidence" description="Local policy measurements reflect application enforcement. Managed-agent stress tests require a separate verified AWS run.">
+    <Panel title="Benchmark evidence">
+      <p>Local policy tests</p>
       <Benchmarks metrics={metrics} />
     </Panel>
-    <Panel title="Run history" description="Results from this visit to the Attack Lab.">
-      {history.length === 0 && <Empty>Run a scenario to add its decision here.</Empty>}
+    {history.length > 0 && <Panel title="Run history">
       <div className="security-list">{history.map((entry, index) => <details className="security-row" key={index}>
         <summary>{entry.label} {entry.result.passed !== undefined && <Badge state={entry.result.passed ? "Passed" : "Failed"} />}</summary>
         <div className="security-detail"><Trace stages={entry.result.secured.receipt.trace} /></div>
       </details>)}</div>
-    </Panel>
+    </Panel>}
   </>;
 }
 
@@ -139,10 +141,10 @@ function Benchmarks({ metrics }: { metrics: Metrics | null }) {
   const summary = metrics?.summary;
   if (!summary || typeof summary.sample_count !== "number") return <Empty>No published benchmark measurements are available.</Empty>;
   return <>
-    <div className="security-grid">{keys.slice(0, 4).map((key) => <div className="security-panel" key={key}>
-      <strong className="security-kpi">{formatMetric(key, summary[key])}</strong>
-      <p>{metricLabels[key]}</p>
-    </div>)}</div>
+    <dl className="security-scores">{keys.slice(0, 4).map((key) => <div key={key}>
+      <dt>{metricLabels[key]}</dt>
+      <dd>{formatMetric(key, summary[key])}</dd>
+    </div>)}</dl>
     <details className="security-detail">
       <summary>Sample size, latency and model observations</summary>
       <dl className="security-list">{keys.slice(4).map((key) => <div className="security-row security-flex" key={key}>

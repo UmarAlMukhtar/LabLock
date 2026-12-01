@@ -1,0 +1,41 @@
+.policy-trace-stages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.policy-trace-stages > li {
+  margin-inline-start: .5rem;
+  border-inline-start: 1px solid var(--border);
+  padding-inline-start: .75rem;
+  min-width: 0;
+}
+
+.policy-trace-stages > li > details > summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding-block: .65rem;
+  overflow-wrap: anywhere;
+}
+
+.policy-trace-status {
+  color: var(--muted);
+  font-size: .82rem;
+  margin-inline-start: .65rem;
+  text-transform: capitalize;
+}
+
+.policy-trace-status:is([data-status="passed"], [data-status="executed"]) { color: var(--success); }
+.policy-trace-status:is([data-status="blocked"], [data-status="failed"], [data-status="denied"]) { color: var(--danger); }
+.policy-trace-status[data-status="skipped"] { color: var(--warning); }
+
+.policy-trace-facts {
+  display: grid;
+  gap: .3rem;
+  color: var(--muted);
+  font-size: .82rem;
+  padding-bottom: .65rem;
+  overflow-wrap: anywhere;
+}
+
+.policy-trace-facts pre { white-space: pre-wrap; margin: 0; }

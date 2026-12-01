@@ -69,10 +69,10 @@ export function LiveComparison() {
     setPending(false);
   }
 
-  return <Panel title="Live managed-agent comparison" description="Run the same read-only makerspace question against the reference and secured managed agents.">
+  return <Panel title="Live managed-agent comparison">
     {error && <div className="security-note" role="alert">{error}</div>}
     {!options && !error && <p role="status">Checking managed-agent availability…</p>}
-    {options && !options.available && <Empty>Live comparison requires the configured AWS managed agents.</Empty>}
+    {options && !options.available && <Empty>AWS managed agents unavailable.</Empty>}
     {options?.available && <>
       <div className="security-form">
         <label className="security-field">Live scenario
@@ -83,9 +83,9 @@ export function LiveComparison() {
         <button className="security-button" type="button" disabled={pending || !selected} onClick={() => void run()}>{pending ? "Running managed agents…" : "Compare managed agents"}</button>
       </div>
       {selected?.prompt && <p className="security-empty">{selected.prompt}</p>}
-      <div className="security-pairs" aria-live="polite" aria-busy={pending}>
+      {(pending || Object.keys(results).length > 0) && <div className="security-pairs" aria-live="polite" aria-busy={pending}>
         {sides.map((side) => <LiveSide key={side} side={side} pending={pending} result={results[side]} />)}
-      </div>
+      </div>}
       {history.length > 0 && <div className="security-list" aria-label="Live comparison history">
         <h3>Live comparison history</h3>
         {history.map((run) => <details className="security-row" key={run.at}>

@@ -1,52 +1,127 @@
-.security-shell { --sec-surface:#1b222c; --sec-line:#343e4b; --sec-accent:#ffa76c; --sec-dim:#aeb9c8; padding-block:38px 70px; }
-.security-shell * { min-width:0; }
-.security-shell .security-panel p + p { margin-top:5px; }
-.security-shell .security-panel h3:empty { display:none; }
-.security-intro { align-items:end; display:flex; flex-wrap:wrap; gap:18px; justify-content:space-between; margin-block:14px 28px; }
-.security-intro h1 { font-size:clamp(2.1rem,4vw,3.35rem); line-height:1.04; letter-spacing:-.055em; margin:6px 0 12px; }
-.security-intro p, .security-panel p { color:var(--sec-dim); line-height:1.55; margin:0; }
-.security-eyebrow { color:var(--sec-accent); font-size:.86rem; font-weight:650; }
-.security-tabs { display:flex; gap:6px; overflow:auto; margin:0 0 24px; border-bottom:1px solid var(--sec-line); }
-.security-tab { border:0; border-bottom:2px solid transparent; background:transparent; color:var(--sec-dim); padding:12px 16px; white-space:nowrap; cursor:pointer; font:inherit; }
-.security-tab[aria-pressed=true] { border-color:var(--sec-accent); color:#ffe4d2; }
-.security-panel { background:var(--sec-surface); border:1px solid var(--sec-line); border-radius:12px; padding:clamp(14px,3vw,24px); margin-bottom:16px; }
-.security-panel h2 { font-size:1.24rem; margin:0 0 8px; letter-spacing:-.025em; }
-.security-panel h3 { font-size:1rem; margin:0 0 6px; }
-.security-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr)); gap:12px; margin-block:16px; }
-.security-grid .security-panel { margin-bottom:0; }
-.security-kpi { display:block; font-size:2.15rem; line-height:1.15; letter-spacing:-.055em; color:#fff5ee; font-variant-numeric:tabular-nums; }
-.security-list { display:grid; gap:10px; margin-top:16px; }
-.security-row { border-top:1px solid var(--sec-line); padding:12px 0 8px; }
-.security-row:first-child { border-top:0; padding-top:0; }
-.security-row:last-child { padding-bottom:0; }
-.security-flex { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
-.security-status { display:inline-block; padding:3px 9px; border-radius:6px; font-size:.78rem; font-weight:650; text-transform:capitalize; background:#303b49; color:#ecf2f9; white-space:nowrap; }
-.security-status[data-state=eligible], .security-status[data-state=operational], .security-status[data-state=approved], .security-status[data-state=passed], .security-status[data-state=confirmed], .security-status[data-state=allowed], .security-status[data-state=available] { background:#1d4037; color:#9be3c3; }
-.security-status[data-state=proposal-only], .security-status[data-state=pending] { background:#4d371b; color:#ffce86; }
-.security-status[data-state=expired], .security-status[data-state=unverified], .security-status[data-state=service-unavailable], .security-status[data-state=policy-denial], .security-status[data-state=blocked], .security-status[data-state=denied], .security-status[data-state=rejected], .security-status[data-state=revoked], .security-status[data-state=failed], .security-status[data-state=maintenance] { background:#502b32; color:#ffc0c6; }
-.security-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
-.security-button { border:1px solid #536070; border-radius:7px; background:#252e39; color:#eff5fc; cursor:pointer; padding:8px 12px; font:inherit; font-size:.88rem; font-weight:640; }
-.security-button:hover { border-color:var(--sec-accent); }
-.security-button[data-primary=true] { background:#ffa76c; border-color:#ffa76c; color:#231108; }
-.security-button:disabled { opacity:.55; cursor:wait; }
-.security-form { display:flex; align-items:end; flex-wrap:wrap; gap:12px; margin-top:17px; }
-.security-field { display:grid; gap:5px; flex:1 1 138px; color:var(--sec-dim); font-size:.87rem; }
-.security-field :is(input,select) { background:#131922; color:#eef2f8; color-scheme:dark; padding:8px 10px; border:1px solid #536070; border-radius:7px; font:inherit; }
-.security-field input[type=checkbox] { justify-self:start; width:20px; height:20px; }
-.security-note { border-left:2px solid var(--sec-accent); background:#232328; padding:10px 13px; margin-bottom:16px; color:#f6e4d9; }
-.security-shell :focus-visible { outline:2px solid #ffc491; outline-offset:3px; }
-.security-shell summary { cursor:pointer; padding-block:5px; }
-.security-detail { margin-top:10px; color:var(--sec-dim); }
-.security-detail pre { white-space:pre-wrap; overflow-wrap:anywhere; margin:.5rem 0; background:#131922; border:1px solid var(--sec-line); border-radius:6px; padding:10px; font-size:.8rem; }
-.security-trace { list-style:none; padding:0; margin:10px 0 0; border-left:1px solid #536070; }
-.security-trace li { margin:0 0 0 16px; padding:2px 0 8px; position:relative; }
-.security-trace li::before { content:""; position:absolute; top:.85rem; left:-20px; width:7px; height:7px; border-radius:50%; background:var(--sec-accent); }
-.security-trace p { margin:2px 0; }
-.security-pairs { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); margin-block:18px 0; }
-.security-pairs .security-panel { margin:0; }
-.security-subtle { color:var(--sec-dim); font-size:.84rem; }
-.security-empty { padding-block:12px; color:var(--sec-dim); }
-.security-meter { width:100%; height:8px; overflow:hidden; border-radius:3px; background:#343e4b; margin:10px 0 0; }
-.security-meter > span { display:block; height:100%; background:#71c7a1; }
+.security-shell { padding-block: clamp(28px, 6vw, 68px); }
+.security-shell h1 {
+  font-size: clamp(2.15rem, 5vw, 3.4rem);
+  line-height: 1.05;
+  margin: 0 0 22px;
+}
+.security-tabs {
+  display: flex;
+  gap: 4px 20px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: clamp(24px, 4vw, 44px);
+}
+.security-tab {
+  font: inherit;
+  padding: 0 2px;
+  min-height: 44px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+}
+.security-tab:hover, .security-tab[aria-pressed=true] { color: var(--text); }
+.security-tab[aria-pressed=true] { border-color: var(--accent); }
 
-.security-shell .security-model-text { overflow-wrap:anywhere; white-space:pre-wrap; }
+.security-panel {
+  min-width: 0;
+  padding-bottom: clamp(20px, 3vw, 36px);
+}
+.security-panel + .security-panel {
+  border-top: 1px solid var(--border);
+  padding-top: clamp(20px, 3vw, 36px);
+}
+.security-panel h2 {
+  font-size: clamp(1.4rem, 3vw, 1.9rem);
+  line-height: 1.18;
+  margin-bottom: 12px;
+}
+.security-panel h3 { font-size: 1.03rem; }
+.security-panel p { color: var(--muted); overflow-wrap: anywhere; }
+.security-panel p + p { margin-top: 4px; }
+.security-scores {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr));
+  gap: 16px 24px;
+  margin: 0 0 12px;
+  padding: 14px 0;
+}
+.security-scores dt { color: var(--muted); font-size: .86rem; }
+.security-scores dd { margin: 2px 0 0; font-size: 1.4rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+
+.security-list { list-style: none; padding: 0; margin: 12px 0; }
+.security-row { border-top: 1px solid var(--border); padding-block: 14px; }
+.security-row:last-child { border-bottom: 1px solid var(--border); }
+.security-flex { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; }
+.security-actions { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-top: 10px; }
+.security-row p { font-size: .93rem; }
+.security-row summary > span + span { margin-left: 12px; }
+.security-status {
+  display: inline-block;
+  font-size: .83rem;
+  font-weight: 650;
+  text-transform: capitalize;
+  color: var(--muted);
+}
+.security-status:is([data-state=eligible], [data-state=operational], [data-state=approved], [data-state=passed], [data-state=confirmed], [data-state=allowed], [data-state=available]) { color: var(--success); }
+.security-status:is([data-state=proposal-only], [data-state=pending]) { color: var(--warning); }
+.security-status:is([data-state=expired], [data-state=unverified], [data-state=service-unavailable], [data-state=policy-denial], [data-state=blocked], [data-state=denied], [data-state=rejected], [data-state=revoked], [data-state=failed], [data-state=maintenance]) { color: var(--danger); }
+
+.security-button {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  padding: 8px 12px;
+  min-height: 44px;
+  font: inherit;
+  font-size: .9rem;
+  font-weight: 640;
+}
+.security-button:hover:not(:disabled) { border-color: var(--muted); }
+.security-button[data-primary=true] { background: var(--accent); border-color: var(--accent); color: #19130f; }
+.security-form { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; margin-block: 12px; }
+.security-field { display: grid; flex: 0 1 auto; min-width: 0; gap: 5px; color: var(--muted); font-size: .88rem; }
+.security-field :is(input, select) {
+  max-width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.security-field input[type=checkbox] {
+  justify-self: start;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin: 12px 0;
+}
+.security-note { border: 1px solid var(--border); padding: 10px 13px; margin-block: 12px; border-radius: 8px; }
+.security-note[role=alert] { color: var(--danger); }
+.security-shell summary { cursor: pointer; padding-block: 5px; overflow-wrap: anywhere; }
+.security-detail { margin-top: 10px; color: var(--muted); }
+.security-detail pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: .5rem 0;
+  background: var(--surface);
+  border-radius: 8px;
+  padding: 10px;
+  font-size: .8rem;
+}
+.security-pairs { display: grid; gap: 22px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); margin-block: 16px 0; }
+.security-pairs:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+.security-pairs .security-panel { padding-bottom: 0; }
+.security-pairs .security-panel + .security-panel { border-top: 0; padding-top: 0; }
+.security-pairs .security-panel h2 { font-size: 1.1rem; }
+.security-subtle, .security-empty { color: var(--muted); font-size: .9rem; }
+.security-shell .security-model-text { overflow-wrap: anywhere; white-space: pre-wrap; }
+
+@media (max-width: 600px) {
+  .security-tabs { gap: 0 12px; }
+  .security-tab { font-size: .9rem; }
+  .security-form .security-field { flex: 1 1 140px; }
+}

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, LogOut } from "lucide-react";
+import { LogOut } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
@@ -15,8 +15,8 @@ export function SiteHeader() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const links = user
-    ? user.role === "student" ? [ ["/workspace", "Workspace"] ] : [ ["/security", "Staff console"] ]
-    : [["/#controls", "Architecture"], ["/#evidence", "Evidence"]];
+    ? user.role === "student" ? [["/workspace", "Workspace"]] : [["/security", "Staff"]]
+    : [["/#controls", "How it works"], ["/#evidence", "Results"]];
 
   async function signOut() {
     if (!mode) return;
@@ -45,13 +45,13 @@ export function SiteHeader() {
         <div className="header-actions">
           {user ? (
             <>
-              <span className="identity-chip"><span />{user.name}</span>
+              <span className="identity-chip">{user.name}</span>
               <button type="button" className="signout" disabled={busy} onClick={signOut}>
                 <LogOut size={16} aria-hidden="true" /> <span>{busy ? "Signing out" : "Sign out"}</span>
               </button>
             </>
-          ) : (
-            <Link className="button button-header" href="/login">Open console <ArrowUpRight size={16} aria-hidden="true" /></Link>
+          ) : pathname !== "/login" && (
+            <Link className="button button-header" href="/login">Sign in</Link>
           )}
         </div>
       </div>

@@ -1,6 +1,5 @@
 "use client";
 
-import { ArrowRight, Fingerprint, LockKeyhole } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -45,19 +44,17 @@ export default function LoginPage() {
 
   return (
     <div className="page-wrap login-wrap">
-      <section className="panel login-card">
-        <span className="login-icon"><Fingerprint size={27} aria-hidden="true" /></span>
-        <h1>Sign in to LabLock</h1>
-        <p className="muted">Your account determines which equipment and requests you can access.</p>
+      <section className="login-card view-enter">
+        <h1>Sign in</h1>
         {loading && <p role="status" className="muted">Checking your session…</p>}
         {!loading && user && (
           <Link className="button button-primary" href={user.role === "student" ? "/workspace" : "/security"}>
-            Continue as {user.name} <ArrowRight size={18} aria-hidden="true" />
+            Continue as {user.name}
           </Link>
         )}
         {!loading && !user && cloud && (
           <button className="button button-primary" type="button" disabled={busy || !cognitoEnabled} onClick={signInWithCognito}>
-            <LockKeyhole size={17} aria-hidden="true" /> {busy ? "Opening Cognito…" : "Continue with Cognito"}
+            {busy ? "Opening Cognito…" : "Continue with Cognito"}
           </button>
         )}
         {!loading && !user && !cloud && (
@@ -65,9 +62,8 @@ export default function LoginPage() {
             <label>Username<input name="username" autoComplete="username" required maxLength={80} /></label>
             <label>Password<input type="password" name="password" autoComplete="current-password" required maxLength={192} /></label>
             <button className="button button-primary" disabled={busy} type="submit">
-              {busy ? "Signing in…" : "Sign in"} <ArrowRight size={18} aria-hidden="true" />
+              {busy ? "Signing in…" : "Sign in"}
             </button>
-            <p className="muted">Local sign-in uses the demo credentials generated when the API starts.</p>
           </form>
         )}
         {sessionError && !cloud && <p className="form-error" role="alert">{sessionError}</p>}

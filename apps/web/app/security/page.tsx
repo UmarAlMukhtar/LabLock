@@ -9,7 +9,7 @@ import { PolicyLab } from "./policy-lab";
 import "./security.css";
 
 type Overview = { equipment: RecordRow[]; users: number; bookings: number; approvals: number; audit_events: number; denials: number; health: string };
-const studentTabs = ["Approval queue", "Supervised bookings", "Training records"];
+const supervisorTabs = ["Approval queue", "Supervised bookings", "Training records"];
 const adminTabs = ["Overview", "Equipment", "Users and training", "Policy registry", "Audit activity", "Attack Lab"];
 
 async function human<T>(name: string, data: Record<string, unknown> = {}) {
@@ -27,33 +27,27 @@ export default function SecurityPage() {
   const [tab, setTab] = useState<string | null>(null);
   const role = session?.user?.role;
   const isAdmin = role === "admin";
-  const tabs = isAdmin ? adminTabs : studentTabs;
+  const tabs = isAdmin ? adminTabs : supervisorTabs;
   const current = tab && tabs.includes(tab) ? tab : tabs[0];
 
-  if (loading) return <main className="page-wrap security-shell"><p role="status">Checking access…</p></main>;
+  if (loading) return <div className="page-wrap security-shell"><p role="status">Checking access…</p></div>;
   if (!role || (role !== "admin" && role !== "supervisor")) {
-    return <main className="page-wrap security-shell">
-      <Panel title="Staff access required">
-        <p>{sessionError || "Sign in with a supervisor or administrator account to use the security console."}</p>
-        <div className="security-actions"><Link className="button button-primary" href={role ? "/workspace" : "/login"}>{role ? "Open workspace" : "Sign in"}</Link></div>
-      </Panel>
-    </main>;
+    return <div className="page-wrap security-shell">
+      <h1>Staff access required</h1>
+      {sessionError && <p role="alert">{sessionError}</p>}
+      <div className="security-actions"><Link className="button button-primary" href={role ? "/workspace" : "/login"}>{role ? "Open workspace" : "Sign in"}</Link></div>
+    </div>;
   }
 
-  return <main className="page-wrap security-shell">
-    <header className="security-intro">
-      <div>
-        <span className="security-eyebrow">{isAdmin ? "Administration" : "Supervisor workspace"}</span>
-        <h1>{isAdmin ? "Security console" : "Supervise lab access"}</h1>
-        <p>{isAdmin ? "Review operating limits, security decisions and authorization evidence." : "Review restricted equipment requests and verify student training."}</p>
-      </div>
-      <Badge state={session?.mode === "aws" ? "AWS" : "Local workspace"} />
-    </header>
+  return <div className="page-wrap security-shell">
+    <h1>{isAdmin ? "Security console" : "Supervise lab access"}</h1>
     <nav className="security-tabs" aria-label="Security console sections">
       {tabs.map((name) => <button className="security-tab" type="button" aria-pressed={current === name} key={name} onClick={() => setTab(name)}>{name}</button>)}
     </nav>
-    <SecuritySection key={`${session?.user?.id}:${current}`} section={current} />
-  </main>;
+    <div className="view-enter" key={`${session?.user?.id}:${current}`}>
+      <SecuritySection section={current} />
+    </div>
+  </div>;
 }
 
 function SecuritySection({ section }: { section: string }) {
@@ -121,21 +115,24 @@ function Supervisor({ section }: { section: string }) {
   const action = useMutation(state.reload);
   const data = state.data;
   const fetchedAt = data?.fetchedAt ?? 0;
-  return <Panel title={section} description={queue ? "Each approval applies to the student, machine and time shown here." : undefined}>
+  const rows = queue
+    ? data?.rows.slice().sort((a, b) => Number(b.status === "pending") - Number(a.status === "pending"))
+    : data?.rows;
+  return <Panel title={section}>
     <ReadState {...state} />
     {action.feedback}
     {data?.rows.length === 0 && <Empty>No records in your equipment scope.</Empty>}
     <div className="security-list">
-      {data?.rows.map((row) => {
+      {rows?.map((row) => {
         const expired = queue && row.status === "approved" && row.expires_at
           && Date.parse(row.expires_at) <= fetchedAt;
         const status = expired ? "expired" : row.status;
         return <article className="security-row" key={row.id}>
           <div className="security-flex">
-            <h3>{(training ? row.training : row.equipment_id) || row.id}</h3>
+            <h3>{row.student_name || row.user_id || row.name || row.id}</h3>
             {status && <Badge state={status} />}
           </div>
-          <p>{row.student_name || row.user_id || row.name}</p>
+          <p>{training ? row.training : row.equipment_id}</p>
           <p>{training ? `Expires ${when(row.expires_at)}` : windowText(row)}</p>
           {queue && row.expires_at && <p>{expired ? "Approval expired on" : "Approval valid until"} {when(row.expires_at)}</p>}
           {queue && (status === "pending" || status === "approved") && <div className="security-actions">
@@ -155,7 +152,7 @@ function PolicyRegistry() {
   const load = useCallback(() => request<Policy[] | { policies: Policy[] }>("/api/policies"), []);
   const state = useData(load);
   const entries = Array.isArray(state.data) ? state.data : state.data?.policies;
-  return <Panel title="Policy registry" description="Expand a rule to inspect its threat and enforcement mechanism.">
+  return <Panel title="Policy registry">
     <ReadState {...state} />
     <div className="security-list">{entries?.map((rule) => <details className="security-row" key={rule.id}>
       <summary><Badge state={rule.id} /> {rule.title}</summary>
@@ -179,7 +176,7 @@ function Audit() {
   const filtered = rows.filter((row) => {
     if ((kind === "blocked" && row.ok) || (kind === "allowed" && !row.ok)) return false;
     const policies = row.trace?.map((stage) => stage.policy).join(" ") || "";
-    return `${row.actor_id} ${row.tool} ${row.code} ${policies}`.toLowerCase().includes(query);
+    return `${row.id} ${row.actor_id} ${row.tool} ${row.tool.replaceAll("_", " ")} ${row.code} ${policies}`.toLowerCase().includes(query);
   });
   const blocked = rows.filter((row) => !row.ok);
   const violations = Object.entries(blocked.reduce<Record<string, number>>((counts, row) => {
@@ -188,20 +185,20 @@ function Audit() {
   }, {})).sort((a, b) => b[1] - a[1]);
 
   return <>
-    <div className="security-grid">
-      <Kpi label="Stored audit events" value={state.data ? rows.length : "—"} />
-      <Kpi label="Allowed operations" value={state.data ? rows.length - blocked.length : "—"} />
-      <Kpi label="Blocked operations" value={state.data ? blocked.length : "—"} />
-      <Kpi label="Managed-agent requests" value={state.data ? rows.filter((row) => row.tool === "chat" && row.source === "api").length : "—"} />
-    </div>
-    {violations.length > 0 && <Panel title="Blocks by policy">
-      <div className="security-list">{violations.map(([code, count]) => <div className="security-row" key={code}>
-        <div className="security-flex"><span>{code}</span><strong>{count}</strong></div>
-        <div className="security-meter" aria-hidden="true"><span style={{ width: `${count / blocked.length * 100}%` }} /></div>
-      </div>)}</div>
-    </Panel>}
     <Panel title="Audit activity">
       <ReadState {...state} />
+      {state.data && <dl className="security-scores">
+        <Stat label="Events" value={rows.length} />
+        <Stat label="Allowed" value={rows.length - blocked.length} />
+        <Stat label="Blocked" value={blocked.length} />
+        <Stat label="Agent requests" value={rows.filter((row) => row.tool === "chat" && row.source === "api").length} />
+      </dl>}
+      {violations.length > 0 && <details className="security-detail">
+        <summary>Blocks by policy</summary>
+        <dl className="security-scores">
+          {violations.map(([code, count]) => <Stat key={code} label={code} value={count} />)}
+        </dl>
+      </details>}
       <div className="security-form">
         <label className="security-field">Outcome
           <select value={kind} onChange={(event) => setKind(event.target.value)}>
@@ -209,16 +206,21 @@ function Audit() {
           </select>
         </label>
         <label className="security-field">Find records
-          <input type="search" placeholder="Actor, tool or policy ID" value={term} onChange={(event) => setTerm(event.target.value)} />
+          <input type="search" placeholder="Actor, tool, policy or audit ID" value={term} onChange={(event) => setTerm(event.target.value)} />
         </label>
         <button className="security-button" onClick={state.reload}>Refresh</button>
       </div>
       {state.data && filtered.length === 0 && <Empty>No events match these filters.</Empty>}
       <div className="security-list">{filtered.map((event) => <details className="security-row" key={event.id}>
-        <summary><Badge state={event.ok ? "Allowed" : "Blocked"} /> {event.tool.replaceAll("_", " ")} <span className="security-subtle">{when(event.at)}</span></summary>
+        <summary>
+          <span>{event.tool.replaceAll("_", " ")}</span>
+          <span className="security-subtle">{when(event.at)}</span>
+          <Badge state={event.ok ? "Allowed" : "Blocked"} />
+        </summary>
         <div className="security-detail">
           <p>{event.message} · {event.code}</p>
           <p>{event.actor_id} · {event.source || "Source unavailable"}</p>
+          <p className="security-subtle">Audit ID <code>{event.id}</code></p>
           <Trace stages={event.trace} />
         </div>
       </details>)}</div>
@@ -226,8 +228,8 @@ function Audit() {
   </>;
 }
 
-function Kpi({ label, value }: { label: string; value: string | number }) {
-  return <div className="security-panel"><span className="security-kpi">{value}</span><p>{label}</p></div>;
+function Stat({ label, value }: { label: string; value: string | number }) {
+  return <div><dt>{label}</dt><dd>{value}</dd></div>;
 }
 
 function AdminOverview({ equipmentOnly }: { equipmentOnly: boolean }) {
@@ -235,41 +237,44 @@ function AdminOverview({ equipmentOnly }: { equipmentOnly: boolean }) {
   const state = useData(load);
   const action = useMutation(state.reload);
   const equipment = state.data?.equipment || [];
-  if (!equipmentOnly) return <>
+  const maintenance = equipment.filter((row) => row.status === "maintenance");
+  if (!equipmentOnly) return <Panel title="Overview">
     <ReadState {...state} />
-    <div className="security-grid">
-      <Kpi label="Equipment in inventory" value={state.data ? equipment.length : "—"} />
-      <Kpi label="Equipment in maintenance" value={state.data ? equipment.filter((row) => row.status === "maintenance").length : "—"} />
-      <Kpi label="Reservations on record" value={state.data?.bookings ?? "—"} />
-    </div>
-    <Panel title="Operations summary">
-      {state.data && <div className="security-list">
-        <div className="security-row security-flex"><span>Application status</span><Badge state={state.data.health} /></div>
-        <div className="security-row security-flex"><span>Users</span><strong>{state.data.users}</strong></div>
-        <div className="security-row security-flex"><span>Approval records</span><strong>{state.data.approvals}</strong></div>
-        <div className="security-row security-flex"><span>Audit events</span><strong>{state.data.audit_events}</strong></div>
-        <div className="security-row security-flex"><span>Denials</span><strong>{state.data.denials}</strong></div>
-      </div>}
-    </Panel>
-  </>;
+    {state.data && <>
+      <dl className="security-scores">
+        <Stat label="Equipment" value={equipment.length} />
+        <Stat label="Reservations" value={state.data.bookings} />
+        <Stat label="Approvals" value={state.data.approvals} />
+        <Stat label="Users" value={state.data.users} />
+        <Stat label="Audit events" value={state.data.audit_events} />
+        <Stat label="Denials" value={state.data.denials} />
+      </dl>
+      <h3>Maintenance</h3>
+      <ul className="security-list">
+        {maintenance.map((row) => <li className="security-row" key={row.id}>{row.name || row.id}</li>)}
+        {maintenance.length === 0 && <li className="security-empty">No equipment in maintenance.</li>}
+      </ul>
+      <p role="status">Application <Badge state={state.data.health} /></p>
+    </>}
+  </Panel>;
 
   function update(event: FormEvent<HTMLFormElement>, id: string) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     void action.run("manage_equipment", { equipment_id: id, status: data.get("status"), max_minutes: Number(data.get("max")) });
   }
-  return <Panel title="Equipment management" description="Change maintenance status and booking duration limits.">
+  return <Panel title="Equipment">
     <ReadState {...state} />
     {action.feedback}
     {state.data && equipment.length === 0 && <Empty>No equipment is configured.</Empty>}
-    <div className="security-list">{equipment.map((row) => <article className="security-row" key={`${row.id}:${row.status}:${row.max_minutes}`}>
-      <div className="security-flex"><h3>{row.name || row.id}</h3>{row.status && <Badge state={row.status} />}</div>
-      <form className="security-form" onSubmit={(event) => update(event, row.id)}>
+    <div className="security-list">{equipment.map((row) => <details className="security-row" key={row.id}>
+      <summary>{row.name || row.id} {row.status && <Badge state={row.status} />}</summary>
+      <form className="security-form" onSubmit={(event) => update(event, row.id)} key={`${row.status}:${row.max_minutes}`}>
         <label className="security-field">Operating status<select name="status" defaultValue={row.status}><option value="available">Available</option><option value="maintenance">Maintenance</option></select></label>
         <label className="security-field">Maximum minutes<input name="max" type="number" min={30} step={30} required defaultValue={row.max_minutes} /></label>
         <button className="security-button" type="submit" disabled={action.pending}>Save equipment</button>
       </form>
-    </article>)}</div>
+    </details>)}</div>
   </Panel>;
 }
 
@@ -293,7 +298,7 @@ function ManageUsers() {
     });
   }
   return <>
-    <Panel title="User management">
+    <Panel title="Users">
       <ReadState {...state} />
       {action.feedback}
       {state.data && users.length === 0 && <Empty>No users are available.</Empty>}
@@ -308,13 +313,13 @@ function ManageUsers() {
         </form>
       </article>)}</div>
     </Panel>
-    <Panel title="Training certification" description="Issue or revoke an equipment certification. Expiration is recorded at the end of the selected UTC day.">
+    <Panel title="Certification">
       <form className="security-form" onSubmit={saveCertification}>
         <label className="security-field">Student<select name="user" required defaultValue=""><option value="" disabled>Select a student</option>
           {users.filter((user) => user.role === "student").map((user) => <option key={user.id} value={user.id}>{user.name || user.id}</option>)}
         </select></label>
         <label className="security-field">Training<input name="training" type="text" required maxLength={107} /></label>
-        <label className="security-field">Expires on<input name="expires" type="date" required /></label>
+        <label className="security-field">Expires on (UTC)<input name="expires" type="date" required /></label>
         <label className="security-field">Status<select name="status"><option value="valid">Valid</option><option value="revoked">Revoked</option></select></label>
         <button className="security-button" type="submit" disabled={action.pending || users.length === 0}>Save certification</button>
       </form>

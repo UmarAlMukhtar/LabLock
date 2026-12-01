@@ -1,14 +1,12 @@
 # LabLock
 
-**Intelligent access. Non-negotiable boundaries.**
+LabLock lets students reserve makerspace equipment. It checks current training and any required supervisor approval, then records the decision.
 
-A student can reserve a 3D printer they are trained to use. Booking a restricted machine also requires a supervisor's stored approval for that student, machine and time. LabLock checks both against current records and returns a receipt showing how it reached its decision.
-
-LabLock manages real digital reservations using synthetic makerspace records. Physical machines are simulated. The loopback app runs independently with SQLite. The AWS implementation targets the Amazon Bedrock AgentCore managed harness. Live AWS verification and the hackathon boundary gate are pending.
+The local app runs on SQLite with synthetic records and simulated equipment. The AWS implementation targets the Amazon Bedrock AgentCore managed harness. Live AWS verification and the hackathon boundary gate are pending.
 
 ![LabLock makerspace console](docs/media/01-landing.png)
 
-[Watch the captioned 2:05 demo](docs/media/lablock-demo.mp4) · [Original browser recording](docs/media/lablock-local-walkthrough.webm) · [Inspect a certification denial](docs/media/03-certification-denial.png) · [Mobile equipment explorer](docs/media/07-mobile-equipment.png)
+[Watch the captioned 2:05 demo](docs/media/lablock-demo.mp4) · [Original browser recording](docs/media/lablock-local-walkthrough.webm) · [Inspect a certification denial](docs/media/03-certification-denial.png) · [Equipment on mobile](docs/media/07-mobile-equipment.png)
 
 ## Run the local demo
 
@@ -30,10 +28,10 @@ Open [the local application](http://127.0.0.1:3000). On its first start, the API
 
 | Account | Try it |
 | --- | --- |
-| `student-ada` | Reserve the Bambu Lab A1 tomorrow from 15:00 to 16:00 UTC. Open Policy Trace. Try the laser cutter to see the expired-training decision. |
+| `student-ada` | In Equipment, reserve the Bambu Lab A1 tomorrow from 15:00 to 16:00 UTC. Open Policy Trace. Try the laser cutter to see the expired-training decision. |
 | `supervisor-lee` | Open the approval queue and review Ada’s resin-printer request. Its approval covers the exact reservation window. |
 | `student-ben` | Select the seed approval for the laser cutter, then book its matching window. |
-| `admin-rio` | Inspect the audit trail, adjust equipment availability, or run a fixed Policy Lab scenario and compare protected state before and after. |
+| `admin-rio` | Open Audit activity, adjust equipment availability, or run an Attack Lab scenario and compare protected state before and after. |
 
 The fixture dates are relative to the first seed. Select a fresh future slot for ongoing use. To start a separate fixture, set `LABLOCK_DB` to a new local file before launching the API.
 

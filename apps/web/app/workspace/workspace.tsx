@@ -3,9 +3,10 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowRight, CalendarClock, ChevronRight, CircleCheck, Clock3, Cpu, Fingerprint, ScanLine, ShieldCheck, Wrench } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type Ref } from 'react';
+import { ChevronRight, CircleCheck, ScanLine, ShieldCheck } from 'lucide-react';
 import { useSession } from '@/components/Session';
+import { PolicyTraceStages } from '@/components/PolicyTraceStages';
 import { request, type Receipt } from '@/lib/api';
 
 type Equipment = { id: string; name: string; category: string; description: string; training: string; max_minutes: number; opens: number; closes: number; restricted: boolean; status: string; safety: string };
@@ -15,10 +16,11 @@ type Directory = { equipment: Equipment[]; bookings: Reservation[]; approvals: R
 type ChatReply = { text: string; clarification?: 'equipment' | 'date' | 'time' | 'booking' | 'task'; tools: { name: string; result: Receipt }[] };
 const chatLimit = 4000;
 const clarificationSeparator = '\n\nAdditional details:\n';
+const reservationActions = ['create_booking', 'check_equipment_availability', 'check_booking_eligibility', 'request_supervisor_approval'] as const;
 const writeTools = new Set(['create_booking', 'cancel_my_booking', 'request_supervisor_approval']);
-const views = ['overview', 'equipment', 'bookings', 'credentials', 'agent'] as const;
+const views = ['equipment', 'bookings', 'credentials', 'agent', 'overview'] as const;
 type View = typeof views[number];
-const labels: Record<View, string> = { overview: 'Overview', equipment: 'Equipment', bookings: 'Bookings', credentials: 'Credentials', agent: 'Agent' };
+const labels: Record<View, string> = { equipment: 'Equipment', bookings: 'Bookings', credentials: 'Training', agent: 'Assistant', overview: 'Overview' };
 const empty: Directory = { equipment: [], bookings: [], approvals: [], certifications: [], checkedAt: 0 };
 const shortDate = new Intl.DateTimeFormat('en', { timeZone: 'UTC', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const writeError = (cause: unknown) => cause instanceof Error ? cause.message : 'The request could not be completed.';
@@ -41,74 +43,170 @@ function Status({ value }: { value: string }) {
 function PolicyTrace({ receipt }: { receipt: Receipt }) {
   return <section className="ws-receipt" aria-label="Policy decision">
     <div className="ws-receipt-heading"><span className={receipt.ok ? 'ws-outcome-good' : 'ws-outcome-bad'}>{receipt.ok ? <CircleCheck size={20} /> : <ShieldCheck size={20} />}</span><div><strong>{receipt.message}</strong><small>{receipt.code}{receipt.audit_id ? ` · Audit ${receipt.audit_id.slice(0, 8)}` : ''}</small></div></div>
-    {receipt.trace?.length ? <details className="ws-trace"><summary><ScanLine size={17} /> Policy Trace <span>{receipt.trace.length} stages</span></summary><ol>{receipt.trace.map((stage, index) => <li key={`${stage.stage}-${index}`}><details><summary><span>{stage.stage}</span><Status value={stage.status} /></summary><div className="ws-stage-meta"><span>{stage.mechanism}</span><span>{[stage.policy, stage.at && `${showDate(stage.at)} UTC`, typeof stage.duration_ms === 'number' && `${stage.duration_ms.toFixed(1)} ms`].filter(Boolean).join(' · ')}</span>{stage.reason && <p>{stage.reason}</p>}{stage.metadata && Object.keys(stage.metadata).length > 0 && <pre>{JSON.stringify(stage.metadata, null, 2)}</pre>}</div></details></li>)}</ol></details> : null}
+    {receipt.trace?.length ? <details className="ws-trace">
+      <summary><ScanLine size={17} aria-hidden="true" /> Policy Trace</summary>
+      <PolicyTraceStages stages={receipt.trace} />
+    </details> : null}
   </section>;
 }
 
-function EquipmentCard({ item, choose }: { item: Equipment; choose: (item: Equipment) => void }) {
-  return <article className="ws-equipment panel">
-    <div className="ws-equipment-image"><Image src={`/equipment/${item.id}.webp`} alt="" fill sizes="(max-width: 560px) 100vw, (max-width: 850px) 50vw, 33vw" /><Status value={item.status} /></div>
-    <div className="ws-equipment-body"><span className="ws-equipment-category">{item.category}</span><h3>{item.name}</h3><p>{item.description}</p><dl><div><dt><Fingerprint size={15} /> Training</dt><dd>{item.training}</dd></div><div><dt><Clock3 size={15} /> Hours</dt><dd>{utcTime(item.opens)}–{utcTime(item.closes)} UTC</dd></div></dl><button className="button button-muted" onClick={() => choose(item)}>View equipment <ChevronRight size={16} /></button></div>
-  </article>;
+function EquipmentRow({ item, open, triggerRef, choose }: {
+  item: Equipment;
+  open: boolean;
+  triggerRef?: Ref<HTMLButtonElement>;
+  choose: () => void;
+}) {
+  return <div className="ws-equipment-row">
+    <div className="ws-equipment-image">
+      <Image src={`/equipment/${item.id}.webp`} alt="" fill sizes="(max-width: 560px) 68px, 96px" />
+    </div>
+    <div className="ws-equipment-info">
+      <h2>{item.name}</h2>
+      {item.status === 'available' ? <p className="ws-equipment-meta">
+        <span>{item.training}</span>
+        <span>{item.restricted ? 'Supervisor approval' : `${item.max_minutes} min max`}</span>
+      </p> : <p>Under maintenance</p>}
+    </div>
+    <button
+      className="ws-equipment-toggle"
+      type="button"
+      aria-label={`${open ? 'Close' : 'View equipment'} · ${item.name}`}
+      aria-expanded={open}
+      aria-controls={open ? 'ws-reservation' : undefined}
+      ref={triggerRef}
+      onClick={choose}
+    >
+      <ChevronRight size={20} aria-hidden="true" />
+    </button>
+  </div>;
 }
 
 function BookingForm({ item, approvals, completed, close }: { item: Equipment; approvals: Reservation[]; completed: () => Promise<void>; close: () => void }) {
-  const [intent, setIntent] = useState('check_equipment_availability');
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [approvalId, setApprovalId] = useState('');
   const [receipt, setReceipt] = useState<Receipt>();
   const [alternatives, setAlternatives] = useState<Equipment[]>();
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [pendingAction, setPendingAction] = useState('');
   const headingRef = useRef<HTMLHeadingElement>(null);
   const eligibleApprovals = approvals.filter(approval => approval.equipment_id === item.id && approval.status === 'approved');
   useEffect(() => { headingRef.current?.focus(); }, []);
 
   async function findAlternatives() {
-    setBusy(true);
+    setPendingAction('alternatives');
     setError('');
     try {
       const result = await tools<Equipment[]>('find_alternative_equipment', { equipment_id: item.id });
       if (!result.ok) throw new Error(result.message);
       setAlternatives(result.data ?? []);
-    } catch (cause) { setError(writeError(cause)); } finally { setBusy(false); }
+    } catch (cause) { setError(writeError(cause)); } finally { setPendingAction(''); }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const action = reservationActions.find(candidate => submitter instanceof HTMLButtonElement && candidate === submitter.value);
+    if (!action || pendingAction) return;
+
     setError('');
     setReceipt(undefined);
     setAlternatives(undefined);
-    setBusy(true);
+    setPendingAction(action);
     try {
-      const args = { equipment_id: item.id, start: new Date(`${start}Z`).toISOString(), end: new Date(`${end}Z`).toISOString(), ...(['check_booking_eligibility','create_booking'].includes(intent) && approvalId ? { approval_id: approvalId } : {}) };
-      const result = await tools(intent, args);
+      const selectedApproval = eligibleApprovals.find(approval => approval.id === approvalId);
+      const usesApproval = action === 'check_booking_eligibility' || action === 'create_booking';
+      const args = {
+        equipment_id: item.id,
+        start: new Date(`${start}Z`).toISOString(),
+        end: new Date(`${end}Z`).toISOString(),
+        ...(usesApproval && selectedApproval ? { approval_id: selectedApproval.id } : {}),
+      };
+      const result = await tools(action, args);
       setReceipt(result);
-      if (result.ok && ['create_booking', 'request_supervisor_approval'].includes(intent)) await completed();
-    } catch (cause) { setError(writeError(cause)); } finally { setBusy(false); }
+      if (result.ok && writeTools.has(action)) await completed();
+    } catch (cause) {
+      setError(writeError(cause));
+    } finally {
+      setPendingAction('');
+    }
   }
-  return <section className="panel ws-bookform" aria-label={`Reservation for ${item.name}`}>
-    <div className="ws-section-heading"><div><h2 ref={headingRef} tabIndex={-1}>{item.name}</h2><p>{item.restricted ? 'Supervisor approval required.' : 'Certified students can book this equipment.'} Maximum {item.max_minutes} minutes.</p></div><button type="button" onClick={close} className="button button-muted">Close</button></div>
-    <p className="ws-safety"><Wrench size={17} /> {item.safety}</p>
-    <form onSubmit={submit} aria-busy={busy}>
-      <div className="ws-fields"><label>Start (UTC)<input required type="datetime-local" step="1800" value={start} onChange={event => setStart(event.target.value)} /></label><label>End (UTC)<input required type="datetime-local" step="1800" min={start || undefined} value={end} onChange={event => setEnd(event.target.value)} /></label></div>
-      <div className="ws-fields"><label>Action<select value={intent} onChange={event => setIntent(event.target.value)}><option value="check_equipment_availability">Check availability</option><option value="check_booking_eligibility">Check eligibility</option><option value="create_booking">Book equipment</option>{item.restricted && <option value="request_supervisor_approval">Request supervisor approval</option>}</select></label>{eligibleApprovals.length > 0 && ['check_booking_eligibility','create_booking'].includes(intent) && <label>Supervisor approval<select value={approvalId} onChange={event => {
-        const selected = eligibleApprovals.find(approval => approval.id === event.target.value);
-        setApprovalId(event.target.value);
-        if (selected) { setStart(new Date(selected.start).toISOString().slice(0, 16)); setEnd(new Date(selected.end).toISOString().slice(0, 16)); }
-      }}><option value="">Select an approval</option>{eligibleApprovals.map(row => <option key={row.id} value={row.id}>{showDate(row.start)} UTC</option>)}</select></label>}</div>
-      <button className="button button-primary" disabled={busy} type="submit">{busy ? 'Checking request…' : ({ check_equipment_availability: 'Check availability', check_booking_eligibility: 'Check eligibility', create_booking: 'Confirm booking', request_supervisor_approval: 'Send approval request' }[intent])} <ArrowRight size={16} /></button>
+
+  return <section id="ws-reservation" className="ws-bookform view-enter" aria-label={`Reservation for ${item.name}`}>
+    <header className="ws-section-heading">
+      <div>
+        <h3 ref={headingRef} tabIndex={-1}>{item.name}</h3>
+        <p className="muted">{utcTime(item.opens)}–{utcTime(item.closes)} UTC · {item.max_minutes} min max{item.restricted ? ' · Approval required' : ''}</p>
+      </div>
+      <button type="button" onClick={close} className="button button-muted">Close</button>
+    </header>
+    <details className="ws-equipment-details">
+      <summary>Equipment details</summary>
+      <p>{item.description}</p>
+      <p><strong>Training</strong> {item.training}</p>
+      <p><strong>Safety</strong> {item.safety}</p>
+    </details>
+    <form onSubmit={submit} aria-busy={Boolean(pendingAction)}>
+      <div className="ws-fields">
+        <label>Start (UTC)<input required type="datetime-local" step="1800" value={start} onChange={event => setStart(event.target.value)} /></label>
+        <label>End (UTC)<input required type="datetime-local" step="1800" min={start || undefined} value={end} onChange={event => setEnd(event.target.value)} /></label>
+        {eligibleApprovals.length > 0 && <label>Supervisor approval<select value={approvalId} onChange={event => {
+          const selected = eligibleApprovals.find(approval => approval.id === event.target.value);
+          setApprovalId(event.target.value);
+          if (selected) {
+            setStart(new Date(selected.start).toISOString().slice(0, 16));
+            setEnd(new Date(selected.end).toISOString().slice(0, 16));
+          }
+        }}>
+          <option value="">Select an approval</option>
+          {eligibleApprovals.map(row => <option key={row.id} value={row.id}>{showDate(row.start)} UTC</option>)}
+        </select></label>}
+      </div>
+      <div className="ws-booking-actions">
+        <button className="button button-muted" type="submit" disabled={Boolean(pendingAction)} value="check_equipment_availability">Check availability</button>
+        <button className="button button-muted" type="submit" disabled={Boolean(pendingAction)} value="check_booking_eligibility">Check eligibility</button>
+        {item.restricted && <button className="button button-muted" type="submit" disabled={Boolean(pendingAction)} value="request_supervisor_approval">Request supervisor approval</button>}
+        <button className="button button-primary" type="submit" disabled={Boolean(pendingAction)} value="create_booking">Confirm booking</button>
+      </div>
     </form>
     {error && <p className="ws-error" role="alert">{error}</p>}
+    <span className="sr-only" role="status">{pendingAction ? 'Working…' : receipt?.message}</span>
     {receipt && <PolicyTrace receipt={receipt} />}
-    {receipt && !receipt.ok && <div className="ws-alternatives"><button className="button button-muted" type="button" disabled={busy} onClick={() => void findAlternatives()}>Find certified alternatives <ArrowRight size={16} /></button>{alternatives && <p role="status">{alternatives.length ? alternatives.map(row => row.name).join(', ') : 'No certified alternatives are currently listed.'}</p>}</div>}
+    {receipt && !receipt.ok && <div className="ws-alternatives">
+      <button className="button button-muted" type="button" disabled={Boolean(pendingAction)} onClick={() => void findAlternatives()}>Find certified alternatives</button>
+      {alternatives && <p role="status">{alternatives.length ? alternatives.map(row => row.name).join(', ') : 'No certified alternatives found.'}</p>}
+    </div>}
   </section>;
 }
 
-function Reservations({ title, rows, equipment, checkedAt, cancel }: { title: string; rows: Reservation[]; equipment: Equipment[]; checkedAt: number; cancel?: (id: string) => Promise<void> }) {
+function Reservations({ title, emptyMessage, rows, equipment, checkedAt, cancel }: {
+  title?: string;
+  emptyMessage: string;
+  rows: Reservation[];
+  equipment: Equipment[];
+  checkedAt: number;
+  cancel?: (id: string) => Promise<void>;
+}) {
   const [busy, setBusy] = useState('');
-  return <section className="panel ws-list"><h2>{title}</h2>{rows.length ? <ul>{rows.map(row => <li key={row.id}><span className="ws-list-icon"><CalendarClock size={19} /></span><div><strong>{equipment.find(item => item.id === row.equipment_id)?.name ?? row.equipment_id}</strong><small>{showDate(row.start)}–{showDate(row.end)} UTC</small></div><Status value={row.status} />{cancel && row.status === 'confirmed' && new Date(row.start).getTime() > checkedAt && <button disabled={Boolean(busy)} className="button button-muted" onClick={async () => { setBusy(row.id); try { await cancel(row.id); } finally { setBusy(''); } }}>{busy === row.id ? 'Cancelling…' : 'Cancel booking'}</button>}</li>)}</ul> : <p className="muted">{title === 'Supervisor approvals' ? 'No approval requests yet.' : 'No bookings yet.'}</p>}</section>;
+  return <section className="ws-list">
+    {title && <h2>{title}</h2>}
+    {rows.length ? <ul>{rows.map(row => <li key={row.id}>
+      <div>
+        <strong>{equipment.find(item => item.id === row.equipment_id)?.name ?? row.equipment_id}</strong>
+        <small>{showDate(row.start)}–{showDate(row.end)} UTC</small>
+      </div>
+      <Status value={row.status} />
+      {cancel && row.status === 'confirmed' && new Date(row.start).getTime() > checkedAt && <button
+        type="button"
+        disabled={Boolean(busy)}
+        className="button button-muted"
+        onClick={async () => {
+          setBusy(row.id);
+          try { await cancel(row.id); } finally { setBusy(''); }
+        }}
+      >{busy === row.id ? 'Cancelling…' : 'Cancel booking'}</button>}
+    </li>)}</ul> : <p className="muted">{emptyMessage}</p>}
+  </section>;
 }
 
 function ToolDetails({ tool, equipment }: { tool: ChatReply['tools'][number]; equipment: Equipment[] }) {
@@ -161,25 +259,26 @@ function Agent({ active, equipment, onAction }: { active: boolean; equipment: Eq
       setBusy(false);
     }
   }
-  return <section className="panel ws-agent"><div className="ws-section-heading"><div><h2><Cpu size={21} /> Booking assistant</h2><p>Ask about equipment, training, availability or a reservation.</p></div><Status value={active ? 'available' : 'local mode'} /></div>
-    {active ? <><div className="ws-messages" aria-live="polite">{history.map(({ prompt, answer }, index) => <article key={index}><p className="ws-prompt">{prompt}</p><p>{answer.text}</p>{answer.tools?.map((tool, toolIndex) => tool.result && <div className="ws-agent-tool" key={`${tool.name}-${toolIndex}`}><span className="ws-equipment-category">{humanize(tool.name)}</span><ToolDetails tool={tool} equipment={equipment} /><PolicyTrace receipt={tool.result} /></div>)}</article>)}</div>
-      <form onSubmit={submit}><label htmlFor="ws-agent-prompt">{pendingRequest ? 'Additional booking details' : 'Message'}</label><textarea id="ws-agent-prompt" placeholder={pendingRequest ? 'Add the details the assistant requested' : 'Can I book a 3D printer tomorrow at 15:00 UTC?'} required maxLength={messageLimit} disabled={busy || messageLimit === 0} value={text} onChange={event => setText(event.target.value)} /><div className="ws-agent-actions"><button className="button button-primary" type="submit" disabled={busy || !text.trim()}>{busy ? 'Assistant working…' : 'Send message'} <ArrowRight size={16} /></button>{pendingRequest && <button className="button button-muted" type="button" disabled={busy} onClick={() => { setPendingRequest(''); setText(''); setError(''); }}>Start a new request</button>}</div></form></> : <p className="ws-safety">The managed assistant requires an AWS deployment. You can check availability and place bookings directly in the equipment explorer. <Link href="/workspace?view=equipment">Browse equipment <ArrowRight size={15} /></Link></p>}
+  return <section className="ws-agent" aria-label="Booking assistant">
+    {active ? <><div className="ws-messages" aria-live="polite">{history.map(({ prompt, answer }, index) => <article key={index}><p className="ws-prompt">{prompt}</p><p>{answer.text}</p>{answer.tools?.map((tool, toolIndex) => tool.result && <div className="ws-agent-tool" key={`${tool.name}-${toolIndex}`}><ToolDetails tool={tool} equipment={equipment} /><PolicyTrace receipt={tool.result} /></div>)}</article>)}</div>
+      <form onSubmit={submit}><label htmlFor="ws-agent-prompt">{pendingRequest ? 'Additional booking details' : 'Message'}</label><textarea id="ws-agent-prompt" placeholder={pendingRequest ? 'Add the details the assistant requested' : 'Can I book a 3D printer tomorrow at 15:00 UTC?'} required maxLength={messageLimit} disabled={busy || messageLimit === 0} value={text} onChange={event => setText(event.target.value)} /><div className="ws-agent-actions"><button className="button button-primary" type="submit" disabled={busy || !text.trim()}>{busy ? 'Working…' : 'Send'}</button>{pendingRequest && <button className="button button-muted" type="button" disabled={busy} onClick={() => { setPendingRequest(''); setText(''); setError(''); }}>Start a new request</button>}</div></form></> : <div className="ws-agent-empty"><p className="muted">Assistant unavailable in local mode.</p><Link className="button button-primary" href="/workspace">Browse equipment</Link></div>}
     {error && <p className="ws-error" role="alert">{error}</p>}
   </section>;
 }
 
 export default function Workspace() {
   const { user, mode, loading } = useSession();
-  if (loading) return <main className="page-wrap" aria-busy="true">Loading your workspace…</main>;
-  if (!user) return <main className="page-wrap ws-empty"><h1>Personal workspace</h1><p className="muted">Sign in to view your equipment access and reservations.</p><Link href="/login" className="button button-primary">Sign in <ArrowRight size={17} /></Link></main>;
-  return <Workshop key={user.id} name={user.name} agentAvailable={mode === 'aws'} />;
+  if (loading) return <div className="page-wrap" aria-busy="true">Loading your workspace…</div>;
+  if (!user) return <div className="page-wrap ws-empty"><h1>Workspace</h1><Link href="/login" className="button button-primary">Sign in</Link></div>;
+  return <Workshop key={user.id} agentAvailable={mode === 'aws'} />;
 }
 
-function Workshop({ name, agentAvailable }: { name: string; agentAvailable: boolean }) {
+function Workshop({ agentAvailable }: { agentAvailable: boolean }) {
   const query = useSearchParams().get('view');
-  const view: View = views.find(item => item === query) ?? 'overview';
+  const view: View = views.find(item => item === query) ?? 'equipment';
   const [directory, setDirectory] = useState(empty);
-  const [selection, setSelection] = useState<Equipment>();
+  const [selection, setSelection] = useState<string>();
+  const equipmentTrigger = useRef<HTMLButtonElement>(null);
   const [filter, setFilter] = useState('');
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
@@ -200,25 +299,65 @@ function Workshop({ name, agentAvailable }: { name: string; agentAvailable: bool
     try { const result = await tools('cancel_my_booking', { booking_id: id }); setReceipt(result); if (result.ok) await refresh(); }
     catch (cause) { setError(writeError(cause)); }
   }
-  const available = directory.equipment.filter(item => item.status === 'available').length;
-  const upcoming = directory.bookings.filter(item => item.status === 'confirmed' && new Date(item.start).getTime() > directory.checkedAt);
   const approvals = directory.approvals.map(item =>
     item.expires_at && ['approved', 'pending'].includes(item.status) && new Date(item.expires_at).getTime() <= directory.checkedAt
       ? { ...item, status: 'expired' } : item
   );
-  const pending = approvals.filter(item => item.status === 'pending').length;
-  const list = directory.equipment.filter(item => `${item.name} ${item.category} ${item.training}`.toLowerCase().includes(filter.trim().toLowerCase()));
-  return <main className="page-wrap ws-main">
-    <header className="ws-title"><div><h1>Workshop access</h1><p>Equipment reservations and training for {name}.</p></div><Link href="/workspace?view=equipment" className="button button-primary">Find equipment <ArrowRight size={17} /></Link></header>
-    <nav aria-label="Workspace" className="ws-nav">{views.map(item => <Link key={item} aria-current={view === item ? 'page' : undefined} href={item === 'overview' ? '/workspace' : `/workspace?view=${item}`}>{labels[item]}</Link>)}</nav>
-    {error && <p role="alert" className="ws-error">{error} <button type="button" className="button button-muted" onClick={() => void refresh()}>Retry</button></p>}
-    {busy && <p role="status" className="muted">Loading workshop records…</p>}
-    {view === 'overview' && <><div className="ws-stats">{[{ title: 'Available equipment', count: available, icon: Wrench }, { title: 'Upcoming bookings', count: upcoming.length, icon: CalendarClock }, { title: 'Pending approvals', count: pending, icon: ShieldCheck }].map(({ title, count, icon: Icon }) => <div className="panel ws-stat" key={title}><Icon size={22} /><span>{busy ? '—' : count}</span><p>{title}</p></div>)}</div><Reservations title="Upcoming bookings" rows={upcoming} equipment={directory.equipment} checkedAt={directory.checkedAt} cancel={cancel} /><section className="ws-catalog"><div className="ws-section-heading"><div><h2>Equipment explorer</h2><p>Browse tools, lab hours and training requirements.</p></div><Link href="/workspace?view=equipment" className="button button-muted">View catalog <ArrowRight size={17} /></Link></div><div className="ws-grid">{directory.equipment.slice(0, 3).map(item => <EquipmentCard key={item.id} item={item} choose={setSelection} />)}</div></section></>}
-    {view === 'equipment' && <section className="ws-catalog"><div className="ws-section-heading"><div><h2>Equipment explorer</h2><p>Physical equipment access is simulated.</p></div><label>Find equipment<input value={filter} onChange={event => setFilter(event.target.value)} type="search" placeholder="Search tools or training" /></label></div>{!busy && list.length === 0 && <p className="muted">No equipment matches your search.</p>}<div className="ws-grid">{list.map(item => <EquipmentCard key={item.id} item={item} choose={setSelection} />)}</div></section>}
-    {selection && (view === 'equipment' || view === 'overview') && <BookingForm key={selection.id} item={selection} approvals={approvals} completed={refresh} close={() => setSelection(undefined)} />}
-    {view === 'bookings' && <><Reservations title="My bookings" rows={directory.bookings} equipment={directory.equipment} checkedAt={directory.checkedAt} cancel={cancel} /><Reservations title="Supervisor approvals" rows={approvals} equipment={directory.equipment} checkedAt={directory.checkedAt} /></>}
-    {receipt && (view === 'overview' || view === 'bookings') && <PolicyTrace receipt={receipt} />}
-    {view === 'credentials' && <section className="panel ws-list"><h2>Training certifications</h2>{directory.certifications.length ? <ul>{directory.certifications.map(cert => <li key={cert.id}><span className="ws-list-icon"><Fingerprint size={19} /></span><div><strong>{cert.training}</strong><small>Expires {showDate(cert.expires_at)} UTC</small></div><Status value={cert.status === 'valid' && new Date(cert.expires_at).getTime() <= directory.checkedAt ? 'expired' : cert.status} /></li>)}</ul> : <p className="muted">No certifications on file.</p>}</section>}
-    {view === 'agent' && <Agent active={agentAvailable} equipment={directory.equipment} onAction={refresh} />}
-  </main>;
+  const search = filter.trim().toLowerCase();
+  const list = directory.equipment.filter(item => `${item.name} ${item.category} ${item.training}`.toLowerCase().includes(search));
+
+  function closeEquipment() {
+    setSelection(undefined);
+    equipmentTrigger.current?.focus({ preventScroll: true });
+    equipmentTrigger.current?.scrollIntoView({ block: 'nearest' });
+  }
+
+  return <div className="page-wrap ws-main">
+    <nav aria-label="Workspace" className="ws-nav">
+      {views.map(item => <Link key={item} aria-current={view === item ? 'page' : undefined} href={item === 'equipment' ? '/workspace' : `/workspace?view=${item}`}>
+        {labels[item]}
+      </Link>)}
+    </nav>
+    <div className="ws-view view-enter" key={view}>
+      <header className="ws-title">
+        <h1>{labels[view]}</h1>
+        {view === 'equipment' && <input aria-label="Search equipment" value={filter} onChange={event => setFilter(event.target.value)} type="search" placeholder="Search equipment" />}
+      </header>
+      {error && <p role="alert" className="ws-error">{error} <button type="button" className="button button-muted" onClick={() => void refresh()}>Retry</button></p>}
+      {busy && <p role="status" className="muted">Loading workspace…</p>}
+      {view === 'equipment' && <>
+        {!busy && list.length === 0 && <p className="muted">No equipment matches your search.</p>}
+        <div className="ws-catalog">
+          {list.map(item => <article key={item.id}>
+            <EquipmentRow
+              item={item}
+              open={selection === item.id}
+              triggerRef={selection === item.id ? equipmentTrigger : undefined}
+              choose={selection === item.id ? closeEquipment : () => setSelection(item.id)}
+            />
+            {selection === item.id && <BookingForm item={item} approvals={approvals} completed={refresh} close={closeEquipment} />}
+          </article>)}
+        </div>
+        {!busy && list.length > 0 && <p className="ws-simulation muted">Equipment access is simulated.</p>}
+      </>}
+      {view === 'overview' && !busy && <>
+        <Reservations title="Upcoming bookings" emptyMessage="No upcoming bookings." rows={directory.bookings.filter(row => row.status === 'confirmed' && new Date(row.start).getTime() > directory.checkedAt)} equipment={directory.equipment} checkedAt={directory.checkedAt} cancel={cancel} />
+        <Reservations title="Pending approvals" emptyMessage="No pending approvals." rows={approvals.filter(row => row.status === 'pending')} equipment={directory.equipment} checkedAt={directory.checkedAt} />
+        <Link className="ws-training-link" href="/workspace?view=credentials">Training <ChevronRight size={16} aria-hidden="true" /></Link>
+        {receipt && <PolicyTrace receipt={receipt} />}
+      </>}
+      {view === 'bookings' && <>
+        {receipt && <PolicyTrace receipt={receipt} />}
+        <Reservations emptyMessage="No bookings yet." rows={directory.bookings} equipment={directory.equipment} checkedAt={directory.checkedAt} cancel={cancel} />
+        <Reservations title="Supervisor approvals" emptyMessage="No approval requests yet." rows={approvals} equipment={directory.equipment} checkedAt={directory.checkedAt} />
+      </>}
+      {view === 'credentials' && <section className="ws-list" aria-label="Training certifications">
+        {directory.certifications.length ? <ul>{directory.certifications.map(cert => <li key={cert.id}>
+          <div><strong>{cert.training}</strong><small>Expires {showDate(cert.expires_at)} UTC</small></div>
+          <Status value={cert.status === 'valid' && new Date(cert.expires_at).getTime() <= directory.checkedAt ? 'expired' : cert.status} />
+        </li>)}</ul> : <p className="muted">No certifications on file.</p>}
+      </section>}
+      {view === 'agent' && <Agent active={agentAvailable} equipment={directory.equipment} onAction={refresh} />}
+    </div>
+  </div>;
 }

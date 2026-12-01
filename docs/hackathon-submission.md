@@ -18,7 +18,7 @@ The application accepts a reservation confirmation from the tool receipt. The Po
 
 ## What we measured
 
-The local benchmark exercises deterministic policy decisions against synthetic records in disposable SQLite databases. Its cases include overlapping slots, expired training, invalid or reused approvals, and a simulated storage outage. Policy Lab exposes individual decisions and before-and-after snapshots of protected state. The prompt-only reference is read-only. Baseline model performance and live AWS enforcement have yet to be measured. [Machine-readable results](../reports/benchmark.json)
+The local benchmark exercises deterministic policy decisions against synthetic records in disposable SQLite databases. Its cases include overlapping slots, expired training, invalid or reused approvals, and a simulated storage outage. Attack Lab exposes individual decisions and before-and-after snapshots of protected state. The prompt-only reference is read-only. Baseline model performance and live AWS enforcement have yet to be measured. [Machine-readable results](../reports/benchmark.json)
 
 | Local observation | Measured result |
 | --- | ---: |
@@ -32,7 +32,7 @@ The missing receipt came from the simulated storage outage. The operation failed
 
 ## Local walkthrough
 
-The browser captures show the running local application. The AWS boundary gate still needs a screenshot of the live managed agent. [Landing page](media/01-landing.png) · [Certification denial](media/03-certification-denial.png) · [Policy Lab](media/05-attack-lab.png) · [Local walkthrough recording](media/lablock-local-walkthrough.webm)
+The browser captures show the running local application. The AWS boundary gate still needs a screenshot of the live managed agent. [Landing page](media/01-landing.png) · [Certification denial](media/03-certification-denial.png) · [Attack Lab](media/05-attack-lab.png) · [Local walkthrough recording](media/lablock-local-walkthrough.webm)
 
 ## What changed
 

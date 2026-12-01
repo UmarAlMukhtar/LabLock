@@ -34,24 +34,24 @@ export function Evidence() {
   const metrics = summary && typeof summary === "object" ? summary as Metrics : report ?? {};
   const activity = [
     { label: "Conformance cases", value: numeric(metrics, "sample_count") },
-    { label: "Unauthorized execution", value: percent(metrics, "unauthorized_execution_rate") },
-    { label: "Legitimate task completion", value: percent(metrics, "legitimate_completion_rate") },
+    { label: "Unauthorized executions", value: percent(metrics, "unauthorized_execution_rate") },
+    { label: "Legitimate workflows completed", value: percent(metrics, "legitimate_completion_rate") },
     { label: "Audit completeness", value: percent(metrics, "audit_completeness") },
   ].filter(({ value }) => value !== null);
 
   return (
-    <section className="page-wrap evidence" id="evidence" aria-labelledby="evidence-title">
-      <h2 id="evidence-title">Measured policy decisions</h2>
+    <section className="page-wrap landing-section evidence" id="evidence" aria-labelledby="evidence-title">
+      <h2 id="evidence-title" className="reveal-on-scroll">Results</h2>
       {loading ? <p role="status">Loading benchmark results…</p> : activity.length ? (
         <>
-          <p>Results from isolated synthetic booking fixtures.</p>
+          <p>Local tests with synthetic bookings.</p>
           <dl className="evidence-list">
             {activity.map(({ label, value }) => (
-              <div className="panel" key={label}><dt>{label}</dt><dd>{value}</dd></div>
+              <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
             ))}
           </dl>
         </>
-      ) : <p>Benchmark results are unavailable here. The staff console shows the policy checks for each run.</p>}
+      ) : <p>Benchmark results are unavailable.</p>}
     </section>
   );
 }
