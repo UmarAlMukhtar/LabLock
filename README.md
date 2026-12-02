@@ -85,4 +85,4 @@ AWS provisioning requires an authenticated profile, an explicit account and regi
 
 ## Submission materials
 
-[Builder Center article draft](docs/hackathon-submission.md) · [Demo script](docs/demo-script.md) · [Development journey](docs/development-journey.md) · [Eligibility checklist](docs/eligibility-checklist.md) · [Security reporting](SECURITY.md) · [MIT license](LICENSE)
+[Published Builder Center entry](https://builder.aws.com/project/3MsgvRrEulNICLSA6xLy29yzwcJ/lablock-or-policy-enforced-makerspace-reservations) · [Submission write-up](docs/hackathon-submission.md) · [Demo script](docs/demo-script.md) · [Development journey](docs/development-journey.md) · [Eligibility checklist](docs/eligibility-checklist.md) · [Security reporting](SECURITY.md) · [MIT license](LICENSE)

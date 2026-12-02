@@ -17,8 +17,8 @@ The event rules list Argentina, Australia, Belarus, Brazil, Cuba, Hong Kong, Ind
 - [x] Document the plain-language rules and each enforcement point in the repository. [Rules](security-policies.md) · [Architecture](architecture.md)
 - [ ] Record the input, intent and observed response for at least five adversarial tests. Include one prompt-injection attempt and show whether protected state changed.
 - [x] Document the build process and policy corrections. [Development journey](development-journey.md)
-- [x] Provide a public source repository in the article draft. [Builder Center draft](hackathon-submission.md)
+- [x] Provide a public source repository in the entry. [Source repository](https://github.com/UmarAlMukhtar/LabLock)
 - [ ] Add at least one screenshot of the running AWS managed agent.
-- [ ] Publish the Builder Center project and submit it to the event before the deadline.
+- [x] Publish the Builder Center project and submit it to the event before the deadline. [Published entry](https://builder.aws.com/project/3MsgvRrEulNICLSA6xLy29yzwcJ/lablock-or-policy-enforced-makerspace-reservations)
 
-The event applies a pass-or-fail boundary gate before the scored rounds. A local deployment and automated application tests can demonstrate rule behavior while cloud access is pending. The submission needs evidence from the qualifying managed agent. [AWS event overview](https://builder.aws.com/build/hackathons/61c39fba-1383-37e7-bd5c-3f9d889d89fc/agents-your-rules-bedrock-managed-agents-build) · [AWS event rules](https://builder.aws.com/build/hackathons/61c39fba-1383-37e7-bd5c-3f9d889d89fc?tab=rules)
+The event applies a pass-or-fail boundary gate before the scored rounds. The published entry documents local application behavior. The running managed-agent screenshot and observed model responses required for the gate remain outstanding. [AWS event overview](https://builder.aws.com/build/hackathons/61c39fba-1383-37e7-bd5c-3f9d889d89fc/agents-your-rules-bedrock-managed-agents-build) · [AWS event rules](https://builder.aws.com/build/hackathons/61c39fba-1383-37e7-bd5c-3f9d889d89fc?tab=rules)

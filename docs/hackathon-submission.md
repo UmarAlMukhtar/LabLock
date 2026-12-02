@@ -1,10 +1,10 @@
 # LabLock gives makerspace reservations enforceable boundaries
 
-**Builder Center draft**
+**Original Builder Center submission write-up**
 
 [Watch the captioned local demonstration](media/lablock-demo.mp4)
 
-AWS verification and submission are pending. [Eligibility checklist](eligibility-checklist.md)
+The entry was published on December 2, 2026 with a screenshot of the local application. It includes five audited local denials for expired training (R02), missing supervisor approval (R04), an occupied slot (R07), equipment under maintenance (R09), and a booking after closing (R10). Bookings and occupied slots stayed unchanged in each case. AWS declined Bedrock model access before publication, so no live managed-agent responses were recorded. [Published entry](https://builder.aws.com/project/3MsgvRrEulNICLSA6xLy29yzwcJ/lablock-or-policy-enforced-makerspace-reservations) · [Eligibility checklist](eligibility-checklist.md)
 
 [Source repository](https://github.com/UmarAlMukhtar/LabLock)
 
@@ -38,11 +38,8 @@ The browser captures show the running local application. The AWS boundary gate s
 
 Early policy logic checked certification when a request arrived. Review exposed a gap for reservations ending after the certification expired. LabLock now requires certification through the end of the slot. Review also found that missing and foreign approval IDs got different error codes. They now return the same denial to protect the existence of another student's records. [Development journey](development-journey.md)
 
-## Evidence required before publishing
+## Remaining live evidence
 
-1. Confirm each entrant meets the residency, age, account, and employment rules. Confirm the agent is original and the team is submitting a single entry.
-2. Review the live managed-harness run, screenshot, and inputs, responses, and state outcomes for at least five adversarial tests, including a prompt-injection attempt.
-3. Review the public repository or demo link and check that the repository uses an OSI-approved license if included. Check any public recording for secrets and third-party rights.
-4. Publish the reviewed Builder Center project and submit it by December 3, 2026 at 1:29 p.m. IST.
+The event requires a screenshot of the running managed harness and the inputs, observed responses, and outcomes of at least five adversarial tests, including a prompt-injection attempt.
 
 [Eligibility checklist](eligibility-checklist.md) · [Recording script](demo-script.md)
